@@ -65,11 +65,29 @@ test('isNewer compares semver numerically', () => {
   assert.ok(!isNewer('0.2.9', '0.3.0'));
 });
 
-test('isTransient retries network errors and the generic 400 internal error only', () => {
-  const { isTransient, ApiError } = require('../src/devinApi.js');
-  assert.ok(isTransient(new Error('fetch failed')));
-  assert.ok(isTransient(new ApiError('GetUserStatus failed: HTTP 400 {"message":"an internal error occurred"}', 400)));
-  assert.ok(isTransient(new ApiError('x', 503)));
+test('errors are classified and only non-client kinds retry', async () => {
+  const { ApiError, classify, networkReason, isTransient, retry } = require('../src/errors.js');
+  assert.strictEqual(classify(0), 'network');
+  assert.strictEqual(classify(429), 'rate');
+  assert.strictEqual(classify(503), 'server');
+  assert.strictEqual(classify(401), 'auth');
+  assert.strictEqual(classify(400, '{"message":"an internal error occurred"}'), 'flaky');
+  assert.strictEqual(classify(400, 'bad password'), 'client');
   assert.ok(!isTransient(new ApiError('邮箱或密码错误', 403)));
-  assert.ok(!isTransient(new ApiError('HTTP 400 bad password', 400)));
+  assert.ok(!isTransient(new Error('parse failure')));
+  assert.strictEqual(networkReason({ cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }), '连接超时');
+  assert.strictEqual(networkReason({ name: 'TimeoutError' }), '请求超时(30 秒无响应)');
+
+  const waits = []; let calls = 0;
+  const result = await retry(async () => { if (++calls < 4) throw new ApiError('x', 0, 'network'); return 'ok'; }, { wait: ms => waits.push(ms) });
+  assert.strictEqual(result, 'ok');
+  assert.deepStrictEqual(waits, [5000, 15000, 30000]);
+
+  calls = 0;
+  await assert.rejects(retry(async () => { calls++; throw new ApiError('bad', 403); }, { wait: () => {} }));
+  assert.strictEqual(calls, 1);
+
+  waits.length = 0;
+  await retry(async () => { if (!waits.length) throw new ApiError('limit', 429, 'rate', 7); return 1; }, { wait: ms => waits.push(ms) });
+  assert.deepStrictEqual(waits, [7000]);
 });

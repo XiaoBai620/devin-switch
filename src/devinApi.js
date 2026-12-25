@@ -1,33 +1,28 @@
 const { stringField, firstStrings } = require('./proto');
 const { log } = require('./log');
+const { ApiError, classify, describeStatus, networkReason, isTransient, retry: retryWith } = require('./errors');
 
 const BACKEND = 'https://web-backend.windsurf.com/exa.seat_management_pb.SeatManagementService';
 const STATUS_URL = 'https://server.self-serve.windsurf.com/exa.seat_management_pb.SeatManagementService/GetUserStatus';
 const PASSWORD_LOGIN_URL = 'https://windsurf.com/_devin-auth/password/login';
 const CONNECTIONS_URL = 'https://windsurf.com/_devin-auth/connections';
 
-class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
-}
-
 async function request(url, init, what) {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new ApiError(`${what} failed: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`, res.status);
+  let res;
+  try {
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
+  } catch (e) {
+    throw new ApiError(`${what}:网络错误(${networkReason(e)})`, 0, 'network');
+  }
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 200);
+    const kind = classify(res.status, body);
+    throw new ApiError(`${what}:${describeStatus(kind, res.status, body)}`, res.status, kind, Number(res.headers.get('retry-after')) || undefined);
+  }
   return res;
 }
 
-/** Network errors, 429, 5xx, 401 and the server's generic 400 "internal error" (seen right after a login) are transient. */
-const isTransient = e => !e.status || e.status === 429 || e.status >= 500 || e.status === 401 || (e.status === 400 && /internal error/.test(e.message));
-
-async function retry(fn, attempts = 3) {
-  for (let i = 1; ; i++) {
-    try { return await fn(); } catch (e) {
-      if (i >= attempts || !isTransient(e)) throw e;
-      log(`请求失败,${1.5 * i} 秒后重试(${i}/${attempts - 1}):${e.message.slice(0, 120)}`);
-      await new Promise(r => setTimeout(r, 1500 * i));
-    }
-  }
-}
+const retry = fn => retryWith(fn, { onRetry: log });
 
 function protoHeaders(extra) {
   return { 'Content-Type': 'application/proto', 'connect-protocol-version': '1', Accept: 'application/proto', Origin: 'https://windsurf.com', Referer: 'https://windsurf.com/', ...extra };
@@ -39,7 +34,7 @@ async function probeAccount(email) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://windsurf.com' },
     body: JSON.stringify({ product: 'windsurf', email }),
-  }, 'Account probe');
+  }, '账号探测');
   const m = (await res.json()).auth_method || {};
   return { method: m.method, hasPassword: !!m.has_password };
 }
@@ -53,7 +48,7 @@ async function passwordLogin(email, password) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://windsurf.com', Referer: 'https://windsurf.com/account/login' },
       body: JSON.stringify({ email, password, product: 'Windsurf' }),
-    }, 'Password login');
+    }, '密码登录');
   } catch (e) {
     throw LOGIN_ERRORS[e.status] ? new ApiError(LOGIN_ERRORS[e.status], e.status) : e;
   }
@@ -69,9 +64,9 @@ async function postAuth(auth1) {
       method: 'POST',
       headers: protoHeaders({ 'x-devin-auth1-token': auth1 }),
       body: stringField(1, auth1),
-    }, 'WindsurfPostAuth');
+    }, '换取会话');
     const f = firstStrings(Buffer.from(await res.arrayBuffer()));
-    if (!f[1]?.startsWith('devin-session-token$')) throw new Error('WindsurfPostAuth returned no session token');
+    if (!f[1]?.startsWith('devin-session-token$')) throw new Error('换取会话:响应里没有会话令牌');
     return { sessionToken: f[1], auth1: f[3] || auth1, accountId: f[4] || '', orgId: f[5] || '' };
   });
 }
@@ -93,9 +88,9 @@ async function getOneTimeToken(ctx) {
       method: 'POST',
       headers: sessionHeaders(ctx),
       body: stringField(1, ctx.sessionToken),
-    }, 'GetOneTimeAuthToken');
+    }, '获取一次性令牌');
     const ott = firstStrings(Buffer.from(await res.arrayBuffer()))[1];
-    if (!ott?.startsWith('ott$')) throw new Error('GetOneTimeAuthToken returned no ott');
+    if (!ott?.startsWith('ott$')) throw new Error('获取一次性令牌:响应里没有令牌');
     return ott;
   });
 }
@@ -124,9 +119,9 @@ async function getUserStatus(sessionToken, ideVersion = '1.0.0') {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', Authorization: `Bearer ${sessionToken}` },
       body: JSON.stringify({ metadata: { ide_name: 'WINDSURF', ide_version: ideVersion, extension_version: ideVersion, api_key: sessionToken } }),
-    }, 'GetUserStatus');
+    }, '查询额度');
     return parseStatus(await res.json());
   });
 }
 
-module.exports = { isTransient, ApiError, probeAccount, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };
+module.exports = { probeAccount, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };
