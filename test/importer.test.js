@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { parseAccounts } = require('../src/importer');
+const { stringField, firstStrings } = require('../src/proto');
+const { parseStatus } = require('../src/devinApi');
+
+test('parses bare tokens and email/password variants', () => {
+  const text = [
+    'auth1_AbC123-x',
+    'devin-session-token$aaa.bbb.ccc',
+    'a@x.com----p@ss:word',
+    'b@x.com:secret',
+    'c@x.com secret with space',
+    'd@x.com|auth1_zzz',
+    '# comment',
+    'garbage',
+  ].join('\n');
+  const { entries, invalid } = parseAccounts(text);
+  assert.strictEqual(invalid, 1);
+  assert.deepStrictEqual(entries, [
+    { auth1: 'auth1_AbC123-x' },
+    { session: 'devin-session-token$aaa.bbb.ccc' },
+    { email: 'a@x.com', password: 'p@ss:word' },
+    { email: 'b@x.com', password: 'secret' },
+    { email: 'c@x.com', password: 'secret with space' },
+    { email: 'd@x.com', auth1: 'auth1_zzz' },
+  ]);
+});
+
+test('parses JSON arrays and wrapped objects', () => {
+  const json = JSON.stringify({ accounts: [{ email: 'a@x.com', auth1_token: 'auth1_q' }, { email: 'b@x.com', password: 'p' }, { foo: 1 }] });
+  const { entries, invalid } = parseAccounts(json);
+  assert.strictEqual(invalid, 1);
+  assert.strictEqual(entries[0].auth1, 'auth1_q');
+  assert.strictEqual(entries[1].password, 'p');
+});
+
+test('proto string fields round trip, skipping varints', () => {
+  const buf = Buffer.concat([stringField(1, 'devin-session-token$x'), Buffer.from([0x10, 0x01]), stringField(4, 'acct'), stringField(300, 'big')]);
+  assert.deepStrictEqual(firstStrings(buf), { 1: 'devin-session-token$x', 4: 'acct', 300: 'big' });
+});
+
+test('parseStatus reads both field spellings', () => {
+  const s = parseStatus({ userStatus: { planStatus: { planInfo: { planName: 'Free' }, dailyQuotaRemainingPercent: 40, weeklyRemainingPercent: '70' } } });
+  assert.strictEqual(s.plan, 'Free');
+  assert.strictEqual(s.daily, 40);
+  assert.strictEqual(s.weekly, 70);
+});
