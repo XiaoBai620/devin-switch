@@ -1,6 +1,6 @@
 const { stringField, firstStrings } = require('./proto');
 
-const BACKEND = 'https://windsurf.com/_backend/exa.seat_management_pb.SeatManagementService';
+const BACKEND = 'https://web-backend.windsurf.com/exa.seat_management_pb.SeatManagementService';
 const STATUS_URL = 'https://server.self-serve.windsurf.com/exa.seat_management_pb.SeatManagementService/GetUserStatus';
 const PASSWORD_LOGIN_URL = 'https://windsurf.com/_devin-auth/password/login';
 
@@ -96,7 +96,7 @@ async function getUserStatus(sessionToken, ideVersion = '1.0.0') {
   const res = await request(STATUS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', Authorization: `Bearer ${sessionToken}` },
-    body: JSON.stringify({ metadata: { ide_name: 'WINDSURF', ide_version: ideVersion, extension_version: ideVersion } }),
+    body: JSON.stringify({ metadata: { ide_name: 'WINDSURF', ide_version: ideVersion, extension_version: ideVersion, api_key: sessionToken } }),
   }, 'GetUserStatus');
   return parseStatus(await res.json());
 }

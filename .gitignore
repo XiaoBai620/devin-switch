@@ -1,3 +1,4 @@
 _ref/
 node_modules/
 *.vsix
+accounts.local.txt
