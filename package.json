@@ -17,7 +17,7 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
-    "package": "npx --yes @vscode/vsce package --allow-missing-repository --skip-license"
+    "package": "npx --yes @vscode/vsce package --allow-missing-repository"
   },
   "contributes": {
     "viewsContainers": {
@@ -116,7 +116,7 @@
         },
         "devinSwitch.updateSource": {
           "type": "string",
-          "default": "",
+          "default": "XiaoBai620/devin-switch",
           "description": "更新来源:本地文件夹(放 devin-switch-x.y.z.vsix)、GitHub 的 owner/repo(读取最新 Release 里的 .vsix),或返回 {\"version\",\"url\"} 的清单网址"
         },
         "devinSwitch.autoUpdate": {
@@ -126,5 +126,9 @@
         }
       }
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/XiaoBai620/devin-switch.git"
   }
 }
