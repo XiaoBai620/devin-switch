@@ -64,3 +64,12 @@ test('isNewer compares semver numerically', () => {
   assert.ok(!isNewer('0.3.0', '0.3.0'));
   assert.ok(!isNewer('0.2.9', '0.3.0'));
 });
+
+test('isTransient retries network errors and the generic 400 internal error only', () => {
+  const { isTransient, ApiError } = require('../src/devinApi.js');
+  assert.ok(isTransient(new Error('fetch failed')));
+  assert.ok(isTransient(new ApiError('GetUserStatus failed: HTTP 400 {"message":"an internal error occurred"}', 400)));
+  assert.ok(isTransient(new ApiError('x', 503)));
+  assert.ok(!isTransient(new ApiError('邮箱或密码错误', 403)));
+  assert.ok(!isTransient(new ApiError('HTTP 400 bad password', 400)));
+});

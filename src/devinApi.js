@@ -1,4 +1,5 @@
 const { stringField, firstStrings } = require('./proto');
+const { log } = require('./log');
 
 const BACKEND = 'https://web-backend.windsurf.com/exa.seat_management_pb.SeatManagementService';
 const STATUS_URL = 'https://server.self-serve.windsurf.com/exa.seat_management_pb.SeatManagementService/GetUserStatus';
@@ -15,10 +16,14 @@ async function request(url, init, what) {
   return res;
 }
 
+/** Network errors, 429, 5xx, 401 and the server's generic 400 "internal error" (seen right after a login) are transient. */
+const isTransient = e => !e.status || e.status === 429 || e.status >= 500 || e.status === 401 || (e.status === 400 && /internal error/.test(e.message));
+
 async function retry(fn, attempts = 3) {
   for (let i = 1; ; i++) {
     try { return await fn(); } catch (e) {
-      if (i >= attempts || (e.status && e.status !== 429 && e.status < 500 && e.status !== 401)) throw e;
+      if (i >= attempts || !isTransient(e)) throw e;
+      log(`请求失败,${1.5 * i} 秒后重试(${i}/${attempts - 1}):${e.message.slice(0, 120)}`);
       await new Promise(r => setTimeout(r, 1500 * i));
     }
   }
@@ -114,12 +119,14 @@ function parseStatus(json) {
 }
 
 async function getUserStatus(sessionToken, ideVersion = '1.0.0') {
-  const res = await request(STATUS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', Authorization: `Bearer ${sessionToken}` },
-    body: JSON.stringify({ metadata: { ide_name: 'WINDSURF', ide_version: ideVersion, extension_version: ideVersion, api_key: sessionToken } }),
-  }, 'GetUserStatus');
-  return parseStatus(await res.json());
+  return retry(async () => {
+    const res = await request(STATUS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1', Authorization: `Bearer ${sessionToken}` },
+      body: JSON.stringify({ metadata: { ide_name: 'WINDSURF', ide_version: ideVersion, extension_version: ideVersion, api_key: sessionToken } }),
+    }, 'GetUserStatus');
+    return parseStatus(await res.json());
+  });
 }
 
-module.exports = { ApiError, probeAccount, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };
+module.exports = { isTransient, ApiError, probeAccount, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };

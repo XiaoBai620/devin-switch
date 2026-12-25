@@ -106,14 +106,14 @@ function miniCard(a) {
   const cur = a.id === st.currentId;
   const c = el('div', 'card mini' + (cur ? ' cur' : ''));
   const rings = el('div', 'rings');
-  if (a.error) { const e = el('div', 'err', '出错'); e.style.width = '82px'; rings.append(e); }
-  else rings.append(ring('日', a.daily), ring('周', a.weekly));
+  if (a.daily === undefined && a.weekly === undefined) { const e = el('div', a.error ? 'err' : 'sub', a.error ? '出错' : '—'); e.style.width = '82px'; rings.append(e); }
+  else { rings.append(ring('日', a.daily), ring('周', a.weekly)); if (a.error) rings.style.opacity = '.45'; }
   const body = el('div', 'body'), h = el('div', 'head');
   h.append(el('div', 'mail', a.email || a.label));
   if (a.plan) h.append(el('span', 'tag plan', a.plan));
   if (cur) h.append(el('span', 'tag now', '使用中'));
   body.append(h);
-  const info = a.error ? a.error : ['日 ' + shortUntil(a.dailyResetAt) + '后重置', '周 ' + shortUntil(a.weeklyResetAt) + '后重置', a.planEnd ? '到期 ' + date(Date.parse(a.planEnd)).slice(0, 10) : ''].filter(x => x.trim().length > 2).join(' · ');
+  const info = a.error ? '刷新失败:' + a.error : ['日 ' + shortUntil(a.dailyResetAt) + '后重置', '周 ' + shortUntil(a.weeklyResetAt) + '后重置', a.planEnd ? '到期 ' + date(Date.parse(a.planEnd)).slice(0, 10) : ''].filter(x => x.trim().length > 2).join(' · ');
   const sub = el('div', a.error ? 'err' : 'sub', info); sub.style.margin = '2px 0';
   body.append(sub);
   const acts = el('div', 'acts');
@@ -137,8 +137,8 @@ function card(a) {
   c.append(h);
   const bits = [a.name && a.name !== a.email ? a.name : '', a.checkedAt ? '检查于 ' + date(a.checkedAt) : '从未检查'].filter(Boolean);
   c.append(el('div', 'sub', bits.join(' · ')));
-  if (a.error) c.append(el('div', 'err', a.error));
-  else {
+  if (a.error) c.append(el('div', 'err', '最近一次刷新失败:' + a.error));
+  if (a.daily !== undefined || a.weekly !== undefined) {
     c.append(quota('日额度', a.daily, a.dailyResetAt));
     c.append(quota('周额度', a.weekly, a.weeklyResetAt));
     const e = expiry(a); if (e) c.append(el('div', 'sub', e));

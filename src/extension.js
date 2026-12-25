@@ -57,7 +57,7 @@ function activate(context) {
   }
 
   async function refreshAll(onlyStale = false) {
-    const targets = store.list().filter(a => !onlyStale || !a.checkedAt || Date.now() - a.checkedAt > STALE_MS);
+    const targets = store.list().filter(a => !onlyStale || !a.checkedAt || a.error || Date.now() - a.checkedAt > STALE_MS);
     for (let i = 0; i < targets.length; i += 3) await Promise.all(targets.slice(i, i + 3).map(refreshOne));
   }
 
@@ -67,6 +67,7 @@ function activate(context) {
     await switchTo(store, account);
     log(`已切换到 ${label(account)}`);
     lastSwitchAt = Date.now();
+    await new Promise(r => setTimeout(r, 2500));
     await refreshOne(store.get(account.id));
   }
 

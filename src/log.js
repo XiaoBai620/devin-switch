@@ -1,17 +1,15 @@
-const vscode = require('vscode');
-
 let channel;
 
+const getChannel = () => (channel ??= require('vscode').window.createOutputChannel('Devin Switch'));
+
 function log(message) {
-  channel ??= vscode.window.createOutputChannel('Devin Switch');
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
-  channel.appendLine(`[${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}] ${message}`);
+  getChannel().appendLine(`[${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}] ${message}`);
 }
 
 function showLog() {
-  channel ??= vscode.window.createOutputChannel('Devin Switch');
-  channel.show(true);
+  getChannel().show(true);
 }
 
 module.exports = { log, showLog };
