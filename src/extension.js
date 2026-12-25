@@ -11,7 +11,8 @@ const crypto = require('crypto');
 const LEASE_KEY = 'devinSwitch.leader';
 
 const STALE_MS = 10 * 60 * 1000;
-const COOLDOWN_MS = 2 * 60 * 1000;
+const COOLDOWN_MS = 5 * 60 * 1000;
+const CONFIRM_TICKS = 2;
 const cfg = () => vscode.workspace.getConfiguration('devinSwitch');
 const remaining = a => Math.min(a.daily ?? 100, a.weekly ?? 100);
 const label = a => a.email || `auth1…${a.auth1Tail || a.id.slice(0, 6)}`;
@@ -27,6 +28,7 @@ function activate(context) {
   let panel;
   const windowId = crypto.randomUUID();
   let leading = false;
+  let lowStreak = 0;
 
   /** All windows share one login and one account list, so only one window may run auto switching at a time. */
   async function isLeader() {
@@ -87,6 +89,7 @@ function activate(context) {
     await switchTo(store, account);
     log(`已切换到 ${label(account)}`);
     lastSwitchAt = Date.now();
+    lowStreak = 0;
     await new Promise(r => setTimeout(r, 2500));
     await refreshOne(store.get(account.id));
   }
@@ -112,7 +115,11 @@ function activate(context) {
       const fresh = store.get(cur.id);
       if (fresh.error) return log(`当前账号额度查询失败,本次不切号(只有查到额度不足才会自动切号)`);
       const threshold = cfg().get('thresholdPercent');
-      if (remaining(fresh) <= threshold) await switchBest(true, `${label(fresh)} 日 ${fmt(fresh.daily)} 周 ${fmt(fresh.weekly)} ≤ ${threshold}%`);
+      if (remaining(fresh) > threshold) { lowStreak = 0; return; }
+      lowStreak++;
+      if (lowStreak < CONFIRM_TICKS) return log(`${label(fresh)} 额度偏低(日 ${fmt(fresh.daily)} 周 ${fmt(fresh.weekly)}),需连续 ${CONFIRM_TICKS} 次确认才切号(${lowStreak}/${CONFIRM_TICKS})`);
+      lowStreak = 0;
+      await switchBest(true, `${label(fresh)} 日 ${fmt(fresh.daily)} 周 ${fmt(fresh.weekly)} ≤ ${threshold}%,已连续 ${CONFIRM_TICKS} 次确认`);
     } catch (e) {
       log(`自动切号失败:${e.message}`);
       vscode.window.showWarningMessage(`Devin Switch 自动切号失败:${e.message}`);
@@ -211,8 +218,11 @@ function activate(context) {
     }),
   );
   log(`Devin Switch ${context.extension.packageJSON.version} 已启动(窗口 ${windowId.slice(0, 8)}),共 ${store.list().length} 个账号,自动切号:${cfg().get('autoSwitch') ? '开' : '关'}`);
+  store.migrate().then(n => n && log(`已把 ${n} 个账号迁移到新的存储位置,旧位置的凭据已删除(防止未重载的旧窗口继续切号)`)).catch(e => log(`迁移失败:${e.message}`)).then(() => {
+    render();
+    return refreshAll(true);
+  }).then(render);
   render();
-  refreshAll(true).then(render);
   setTimeout(() => checkForUpdate(context), 15000);
   const updateTimer = setInterval(() => checkForUpdate(context), 6 * 60 * 60 * 1000);
   context.subscriptions.push({ dispose: () => clearInterval(updateTimer) });

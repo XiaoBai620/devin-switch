@@ -100,3 +100,20 @@ test('errors are classified and only non-client kinds retry', async () => {
   await retry(async () => { if (!waits.length) throw new ApiError('limit', 429, 'rate', 7); return 1; }, { wait: ms => waits.push(ms) });
   assert.deepStrictEqual(waits, [7000]);
 });
+
+test('store migrates v1 data to v2 and removes v1 credentials', async () => {
+  const { Store } = require('../src/store.js');
+  const mem = new Map([['devinSwitch.accounts', [{ id: 'a1', email: 'a@x.com' }]], ['devinSwitch.current', 'a1']]);
+  const secrets = new Map([['devinSwitch.cred.a1', '{"auth1":"auth1_x"}']]);
+  const store = new Store({
+    globalState: { get: (k, d) => (mem.has(k) ? mem.get(k) : d), update: async (k, v) => (v === undefined ? mem.delete(k) : mem.set(k, v)) },
+    secrets: { get: async k => secrets.get(k), store: async (k, v) => secrets.set(k, v), delete: async k => secrets.delete(k) },
+  });
+  assert.strictEqual(await store.migrate(), 1);
+  assert.deepStrictEqual(store.list().map(a => a.id), ['a1']);
+  assert.strictEqual(store.currentId, 'a1');
+  assert.deepStrictEqual(await store.credentials('a1'), { auth1: 'auth1_x' });
+  assert.ok(!secrets.has('devinSwitch.cred.a1'));
+  assert.deepStrictEqual(mem.get('devinSwitch.accounts'), []);
+  assert.strictEqual(await store.migrate(), 0);
+});
