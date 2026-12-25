@@ -55,13 +55,13 @@ const date = ms => { const d = new Date(ms); return d.getFullYear() + '-' + pad(
 function until(unix) {
   if (!unix) return '';
   const s = unix - Date.now() / 1000;
-  if (s <= 0) return 'resetting';
+  if (s <= 0) return '重置中';
   const h = Math.floor(s / 3600);
-  return 'resets in ' + (h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h + 'h ' + Math.floor((s % 3600) / 60) + 'm') + ' · ' + date(unix * 1000);
+  return (h >= 24 ? Math.floor(h / 24) + '天' + (h % 24) + '小时' : h + '小时' + Math.floor((s % 3600) / 60) + '分') + '后重置 · ' + date(unix * 1000);
 }
 function quota(name, pct, reset) {
   const q = el('div', 'q'), row = el('div', 'row');
-  row.append(el('span', '', name), el('span', '', pct === undefined ? 'unknown' : Math.round(pct) + '% left'));
+  row.append(el('span', '', name), el('span', '', pct === undefined ? '未知' : '剩余 ' + Math.round(pct) + '%'));
   const track = el('div', 'track'), fill = el('div', 'fill');
   fill.style.width = (pct ?? 0) + '%'; fill.style.background = color(pct ?? 0);
   track.append(fill); q.append(row, track);
@@ -71,28 +71,28 @@ function quota(name, pct, reset) {
 function expiry(a) {
   if (!a.planEnd) return '';
   const ms = Date.parse(a.planEnd), days = Math.ceil((ms - Date.now()) / 864e5);
-  return 'Plan ends ' + date(ms) + (days >= 0 ? ' (' + days + 'd left)' : ' (expired)');
+  return '到期时间 ' + date(ms) + (days >= 0 ? '（还剩 ' + days + ' 天）' : '（已过期）');
 }
 function card(a) {
   const c = el('div', 'card' + (a.id === st.currentId ? ' cur' : ''));
   const h = el('div', 'head');
   h.append(el('div', 'mail', a.email || a.label));
   if (a.plan) h.append(el('span', 'tag plan', a.plan));
-  if (a.id === st.currentId) h.append(el('span', 'tag now', 'In use'));
+  if (a.id === st.currentId) h.append(el('span', 'tag now', '使用中'));
   c.append(h);
-  const bits = [a.name && a.name !== a.email ? a.name : '', a.checkedAt ? 'checked ' + date(a.checkedAt) : 'never checked'].filter(Boolean);
+  const bits = [a.name && a.name !== a.email ? a.name : '', a.checkedAt ? '检查于 ' + date(a.checkedAt) : '从未检查'].filter(Boolean);
   c.append(el('div', 'sub', bits.join(' · ')));
   if (a.error) c.append(el('div', 'err', a.error));
   else {
-    c.append(quota('Daily', a.daily, a.dailyResetAt));
-    c.append(quota('Weekly', a.weekly, a.weeklyResetAt));
+    c.append(quota('日额度', a.daily, a.dailyResetAt));
+    c.append(quota('周额度', a.weekly, a.weeklyResetAt));
     const e = expiry(a); if (e) c.append(el('div', 'sub', e));
   }
   const acts = el('div', 'acts');
-  const sw = el('button', 'btn primary', a.id === st.currentId ? 'Re-login' : 'Switch');
+  const sw = el('button', 'btn primary', a.id === st.currentId ? '重新登录' : '切换到此账号');
   sw.onclick = () => send('switch', { id: a.id });
-  const rf = el('button', 'btn', 'Refresh'); rf.onclick = () => send('refresh', { id: a.id });
-  const rm = el('button', 'btn ghost', 'Remove'); rm.onclick = () => send('remove', { id: a.id });
+  const rf = el('button', 'btn', '刷新'); rf.onclick = () => send('refresh', { id: a.id });
+  const rm = el('button', 'btn ghost', '删除'); rm.onclick = () => send('remove', { id: a.id });
   acts.append(sw, rf, el('span', 'sp'), rm);
   for (const b of acts.querySelectorAll('button')) b.disabled = st.busy;
   c.append(acts);
@@ -101,23 +101,23 @@ function card(a) {
 function render() {
   const root = $('#root'); root.replaceChildren();
   const bar = el('div', 'bar');
-  const add = el('button', 'btn primary', 'Import'); add.onclick = () => $('#dlg').showModal();
-  const file = el('button', 'btn', 'From file'); file.onclick = () => send('importFile');
-  const best = el('button', 'btn', 'Switch best'); best.onclick = () => send('switchBest');
-  const all = el('button', 'btn ghost', 'Refresh all'); all.onclick = () => send('refreshAll');
-  const more = el('button', 'btn ghost', 'Export'); more.onclick = () => send('export');
+  const add = el('button', 'btn primary', '导入账号'); add.onclick = () => $('#dlg').showModal();
+  const file = el('button', 'btn', '从文件导入'); file.onclick = () => send('importFile');
+  const best = el('button', 'btn', '切换到最优账号'); best.onclick = () => send('switchBest');
+  const all = el('button', 'btn ghost', '全部刷新'); all.onclick = () => send('refreshAll');
+  const more = el('button', 'btn ghost', '导出'); more.onclick = () => send('export');
   bar.append(add, file, best, el('span', 'sp'), all, more);
   for (const b of [best, all]) b.disabled = st.busy || !st.accounts.length;
   root.append(bar);
   const auto = el('div', 'auto');
   const lab = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = st.auto; cb.onchange = () => send('setAuto', { value: cb.checked });
-  lab.append(cb, el('span', '', 'Auto switch at ≤'));
+  lab.append(cb, el('span', '', '额度低于或等于'));
   const num = el('input'); num.type = 'number'; num.min = 0; num.max = 100; num.value = st.threshold;
   num.onchange = () => send('setThreshold', { value: Number(num.value) });
-  auto.append(lab, num, el('span', '', '%'));
+  auto.append(lab, num, el('span', '', '% 时自动切号'));
   root.append(auto);
-  if (st.busy) root.append(el('div', 'sub', st.busy === true ? 'Working…' : st.busy));
-  if (!st.accounts.length) root.append(el('div', 'empty', 'No accounts yet. Click Import and paste auth1 tokens, email----password lines or JSON.'));
+  if (st.busy) root.append(el('div', 'sub', st.busy === true ? '处理中…' : st.busy));
+  if (!st.accounts.length) root.append(el('div', 'empty', '还没有账号。点击“导入账号”,粘贴 auth1 令牌、邮箱----密码,或 JSON。'));
   for (const a of st.accounts) root.append(card(a));
 }
 $('#cancel').onclick = () => $('#dlg').close();
@@ -139,7 +139,7 @@ class AccountsPanel {
     view.webview.options = { enableScripts: true };
     const nonce = crypto.randomBytes(16).toString('hex');
     view.webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'"><style>${CSS}</style></head><body><div id="root"></div>
-<dialog id="dlg"><b>Import accounts</b><div class="hint">One per line, or a JSON array:<br><code>auth1_xxxxxxxx</code><br><code>email----password</code><br><code>email----auth1_xxxxxxxx</code><br><code>devin-session-token$...</code></div><textarea id="txt" spellcheck="false"></textarea><div class="foot"><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="ok">Import</button></div></dialog>
+<dialog id="dlg"><b>导入账号</b><div class="hint">每行一个账号,或粘贴 JSON 数组:<br><code>auth1_xxxxxxxx</code><br><code>email----password</code><br><code>email----auth1_xxxxxxxx</code><br><code>devin-session-token$...</code></div><textarea id="txt" spellcheck="false"></textarea><div class="foot"><button class="btn" id="cancel">取消</button><button class="btn primary" id="ok">导入</button></div></dialog>
 <script nonce="${nonce}">${SCRIPT}</script></body></html>`;
     view.webview.onDidReceiveMessage(m => (m.type === 'ready' ? this.push() : this.handlers[m.type]?.(m)));
     view.onDidChangeVisibility(() => view.visible && this.push());

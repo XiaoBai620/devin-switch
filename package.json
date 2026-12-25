@@ -1,7 +1,7 @@
 {
   "name": "devin-switch",
   "displayName": "Devin Switch",
-  "description": "Devin/Windsurf account pool with seamless auto switching (auth1 token based)",
+  "description": "Devin/Windsurf 多账号管理与自动切号(基于 auth1 令牌)",
   "version": "0.2.0",
   "publisher": "local",
   "license": "MIT",
@@ -33,7 +33,7 @@
       "devinSwitch": [
         {
           "id": "devinSwitch.accounts",
-          "name": "Accounts",
+          "name": "账号",
           "type": "webview"
         }
       ]
@@ -41,37 +41,37 @@
     "commands": [
       {
         "command": "devinSwitch.import",
-        "title": "Import Accounts (paste)",
+        "title": "导入账号(粘贴)",
         "category": "Devin Switch"
       },
       {
         "command": "devinSwitch.importFile",
-        "title": "Import Accounts from File",
+        "title": "从文件导入账号",
         "category": "Devin Switch"
       },
       {
         "command": "devinSwitch.switchNext",
-        "title": "Switch to Best Available Account",
+        "title": "切换到最优账号",
         "category": "Devin Switch"
       },
       {
         "command": "devinSwitch.refresh",
-        "title": "Refresh Quota",
+        "title": "刷新全部额度",
         "category": "Devin Switch"
       },
       {
         "command": "devinSwitch.toggleAuto",
-        "title": "Toggle Auto Switch",
+        "title": "开关自动切号",
         "category": "Devin Switch"
       },
       {
         "command": "devinSwitch.exportAccounts",
-        "title": "Export Accounts (contains credentials)",
+        "title": "导出账号(含凭据)",
         "category": "Devin Switch"
       },
       {
         "command": "devinSwitch.focus",
-        "title": "Open Devin Switch",
+        "title": "打开 Devin Switch",
         "category": "Devin Switch"
       }
     ],
@@ -81,20 +81,20 @@
         "devinSwitch.autoSwitch": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically switch account when quota is low."
+          "description": "额度不足时自动切换账号"
         },
         "devinSwitch.thresholdPercent": {
           "type": "number",
           "default": 5,
           "minimum": 0,
           "maximum": 100,
-          "description": "Switch when daily or weekly remaining quota is at or below this percent."
+          "description": "日额度或周额度剩余百分比小于等于此值时切换"
         },
         "devinSwitch.checkIntervalMinutes": {
           "type": "number",
           "default": 3,
           "minimum": 1,
-          "description": "How often the active account quota is checked."
+          "description": "检查当前账号额度的间隔(分钟)"
         }
       }
     }

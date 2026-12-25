@@ -24,7 +24,7 @@ function activate(context) {
   const render = () => {
     const cur = store.get(store.currentId);
     status.text = cur ? `$(account) ${label(cur)}  D ${fmt(cur.daily)} · W ${fmt(cur.weekly)}` : '$(account) Devin Switch';
-    status.tooltip = cur ? `${label(cur)} ${cur.plan || ''}\nClick to open Devin Switch` : 'Click to open Devin Switch';
+    status.tooltip = cur ? `${label(cur)} ${cur.plan || ''}\n点击打开 Devin Switch` : '点击打开 Devin Switch';
     status.show();
     panel.update({
       accounts: store.list().map(a => ({ ...a, label: label(a) })),
@@ -36,9 +36,9 @@ function activate(context) {
   };
 
   const work = async (text, fn) => {
-    if (busy) return vscode.window.showWarningMessage('Devin Switch is busy, try again in a moment.');
+    if (busy) return vscode.window.showWarningMessage('Devin Switch 正在处理,请稍后再试。');
     busy = true; busyText = text; render();
-    try { return await fn(); } catch (e) { vscode.window.showErrorMessage(`Devin Switch: ${e.message}`); } finally { busy = false; busyText = false; render(); }
+    try { return await fn(); } catch (e) { vscode.window.showErrorMessage(`Devin Switch:${e.message}`); } finally { busy = false; busyText = false; render(); }
   };
 
   async function refreshOne(account) {
@@ -56,20 +56,20 @@ function activate(context) {
   }
 
   async function switchAccount(account) {
-    busyText = `Switching to ${label(account)}…`; render();
+    busyText = `正在切换到 ${label(account)}…`; render();
     await switchTo(store, account);
     lastSwitchAt = Date.now();
     await refreshOne(store.get(account.id));
   }
 
   async function switchBest(auto) {
-    busyText = 'Checking quotas…'; render();
+    busyText = '正在检查额度…'; render();
     await refreshAll(true);
     const threshold = cfg().get('thresholdPercent');
     const best = store.list().filter(a => a.id !== store.currentId && !a.error && remaining(a) > threshold).sort((a, b) => remaining(b) - remaining(a))[0];
-    if (!best) throw new Error('No other account with remaining quota');
+    if (!best) throw new Error('没有其他还有剩余额度的账号');
     await switchAccount(best);
-    vscode.window.showInformationMessage(`${auto ? 'Quota low, auto switched' : 'Switched'} to ${label(store.get(best.id))}`);
+    vscode.window.showInformationMessage(`${auto ? '额度不足,已自动切换到' : '已切换到'} ${label(store.get(best.id))}`);
   }
 
   async function autoTick() {
@@ -81,20 +81,20 @@ function activate(context) {
       const fresh = store.get(cur.id);
       if (fresh.error || remaining(fresh) <= cfg().get('thresholdPercent')) await switchBest(true);
     } catch (e) {
-      vscode.window.showWarningMessage(`Devin Switch auto switch: ${e.message}`);
+      vscode.window.showWarningMessage(`Devin Switch 自动切号失败:${e.message}`);
       lastSwitchAt = Date.now();
     } finally { busy = false; busyText = false; render(); }
   }
 
   async function importText(text) {
     const { entries, invalid } = parseAccounts(text);
-    if (!entries.length) return vscode.window.showWarningMessage(`No valid accounts found (${invalid} unrecognized lines).`);
-    await work('Importing…', async () => {
+    if (!entries.length) return vscode.window.showWarningMessage(`没有识别到有效账号(${invalid} 行无法识别)。`);
+    await work('正在导入…', async () => {
       let created = 0;
       for (const e of entries) if ((await store.upsert(e)).created) created++;
-      busyText = 'Fetching account info…'; render();
+      busyText = '正在获取账号信息…'; render();
       await refreshAll(true);
-      vscode.window.showInformationMessage(`Imported ${created} new, ${entries.length - created} updated, ${invalid} skipped.`);
+      vscode.window.showInformationMessage(`导入完成:新增 ${created} 个,更新 ${entries.length - created} 个,跳过 ${invalid} 行。`);
     });
   }
 
@@ -108,21 +108,21 @@ function activate(context) {
     if (!uri) return;
     const out = await Promise.all(store.list().map(async a => ({ email: a.email || undefined, ...(await store.credentials(a.id)) })));
     await fs.writeFile(uri.fsPath, JSON.stringify(out, null, 2), 'utf8');
-    vscode.window.showWarningMessage('Exported file contains plaintext credentials. Keep it private.');
+    vscode.window.showWarningMessage('导出的文件包含明文凭据,请妥善保管。');
   }
 
   async function removeAccount(id) {
     const a = store.get(id);
-    if (a && (await vscode.window.showWarningMessage(`Remove ${label(a)}?`, { modal: true }, 'Remove')) === 'Remove') { await store.remove(id); render(); }
+    if (a && (await vscode.window.showWarningMessage(`删除账号 ${label(a)}?`, { modal: true }, '删除')) === '删除') { await store.remove(id); render(); }
   }
 
   const setting = (key, value) => cfg().update(key, value, vscode.ConfigurationTarget.Global).then(render);
 
   panel = new AccountsPanel({
-    switch: m => work('Switching…', () => switchAccount(store.get(m.id)).then(() => vscode.window.showInformationMessage(`Switched to ${label(store.get(m.id))}`))),
-    switchBest: () => work('Switching…', () => switchBest(false)),
-    refresh: m => work('Refreshing…', () => refreshOne(store.get(m.id))),
-    refreshAll: () => work('Refreshing…', () => refreshAll()),
+    switch: m => work('正在切换…', () => switchAccount(store.get(m.id)).then(() => vscode.window.showInformationMessage(`已切换到 ${label(store.get(m.id))}`))),
+    switchBest: () => work('正在切换…', () => switchBest(false)),
+    refresh: m => work('正在刷新…', () => refreshOne(store.get(m.id))),
+    refreshAll: () => work('正在刷新…', () => refreshAll()),
     remove: m => removeAccount(m.id),
     import: m => importText(m.text),
     importFile,
@@ -134,12 +134,12 @@ function activate(context) {
   const reg = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
   reg('devinSwitch.focus', () => vscode.commands.executeCommand('devinSwitch.accounts.focus'));
   reg('devinSwitch.import', async () => {
-    const text = await vscode.window.showInputBox({ prompt: 'Paste accounts (auth1_ tokens, email----password, JSON)', ignoreFocusOut: true });
+    const text = await vscode.window.showInputBox({ prompt: '粘贴账号(auth1_ 令牌、邮箱----密码、JSON)', ignoreFocusOut: true });
     if (text) await importText(text);
   });
   reg('devinSwitch.importFile', importFile);
-  reg('devinSwitch.switchNext', () => work('Switching…', () => switchBest(false)));
-  reg('devinSwitch.refresh', () => work('Refreshing…', () => refreshAll()));
+  reg('devinSwitch.switchNext', () => work('正在切换…', () => switchBest(false)));
+  reg('devinSwitch.refresh', () => work('正在刷新…', () => refreshAll()));
   reg('devinSwitch.toggleAuto', () => setting('autoSwitch', !cfg().get('autoSwitch')));
   reg('devinSwitch.exportAccounts', exportAccounts);
 

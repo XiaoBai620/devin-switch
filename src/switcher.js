@@ -6,7 +6,7 @@ const AUTH_EXTENSION = 'codeium.windsurf-auth';
 /** Resolve stored credentials to an authenticated backend context, upgrading password -> auth1 once. */
 async function sessionContext(store, account) {
   const cred = await store.credentials(account.id);
-  if (!cred) throw new Error('No stored credentials');
+  if (!cred) throw new Error('没有保存的凭据');
   if (!cred.auth1 && cred.password && cred.email) {
     cred.auth1 = await api.passwordLogin(cred.email, cred.password);
     await store.saveCredentials(account.id, cred);
@@ -14,14 +14,14 @@ async function sessionContext(store, account) {
   }
   if (cred.auth1) return api.postAuth(cred.auth1);
   if (cred.session) return { sessionToken: cred.session };
-  throw new Error('Account has no usable credential');
+  throw new Error('账号没有可用的凭据');
 }
 
 async function authProvider() {
   const ext = vscode.extensions.getExtension(AUTH_EXTENSION);
-  if (!ext) throw new Error(`${AUTH_EXTENSION} not found: this IDE build is not supported`);
+  if (!ext) throw new Error(`未找到 ${AUTH_EXTENSION},当前 IDE 版本不支持`);
   const exports = await ext.activate();
-  if (typeof exports?.handleAuthToken !== 'function') throw new Error(`${AUTH_EXTENSION} does not expose handleAuthToken`);
+  if (typeof exports?.handleAuthToken !== 'function') throw new Error(`${AUTH_EXTENSION} 没有提供 handleAuthToken 接口`);
   return exports;
 }
 
@@ -30,7 +30,7 @@ async function switchTo(store, account) {
   const ctx = await sessionContext(store, account);
   const ott = await api.getOneTimeToken(ctx);
   const result = await (await authProvider()).handleAuthToken(ott);
-  if (result.error || !result.session) throw new Error(result.message || `Login rejected (${JSON.stringify(result.error)})`);
+  if (result.error || !result.session) throw new Error(result.message || `登录被拒绝(${JSON.stringify(result.error)})`);
   await store.setCurrent(account.id);
   const label = result.session.account?.label;
   if (label?.includes('@') && !account.email) await store.upsert({ ...(await store.credentials(account.id)), email: label });
