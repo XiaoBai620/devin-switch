@@ -41,8 +41,10 @@ test('proto string fields round trip, skipping varints', () => {
 });
 
 test('parseStatus reads both field spellings', () => {
-  const s = parseStatus({ userStatus: { planStatus: { planInfo: { planName: 'Free' }, dailyQuotaRemainingPercent: 40, weeklyRemainingPercent: '70' } } });
+  const s = parseStatus({ userStatus: { name: 'n', email: 'e@x.com', planStatus: { planEnd: '2027-01-24T23:47:03Z', planInfo: { planName: 'Free' }, dailyQuotaRemainingPercent: 40, weeklyRemainingPercent: '70' } } });
   assert.strictEqual(s.plan, 'Free');
+  assert.strictEqual(s.planEnd, '2027-01-24T23:47:03Z');
+  assert.strictEqual(s.email, 'e@x.com');
   assert.strictEqual(s.daily, 40);
   assert.strictEqual(s.weekly, 70);
 });

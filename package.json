@@ -2,51 +2,100 @@
   "name": "devin-switch",
   "displayName": "Devin Switch",
   "description": "Devin/Windsurf account pool with seamless auto switching (auth1 token based)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "local",
   "license": "MIT",
-  "engines": { "vscode": "^1.90.0" },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
   "main": "./src/extension.js",
-  "extensionDependencies": ["codeium.windsurf-auth"],
-  "activationEvents": ["onStartupFinished"],
-  "scripts": { "test": "node --test test/*.test.js", "package": "npx --yes @vscode/vsce package --allow-missing-repository --skip-license" },
+  "extensionDependencies": [
+    "codeium.windsurf-auth"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "npx --yes @vscode/vsce package --allow-missing-repository --skip-license"
+  },
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "devinSwitch", "title": "Devin Switch", "icon": "media/icon.svg" }]
-    },
-    "views": {
-      "devinSwitch": [{ "id": "devinSwitch.accounts", "name": "Accounts" }]
-    },
-    "viewsWelcome": [
-      { "view": "devinSwitch.accounts", "contents": "No accounts yet.\n[Import accounts](command:devinSwitch.import)\n[Import from file](command:devinSwitch.importFile)" }
-    ],
-    "commands": [
-      { "command": "devinSwitch.import", "title": "Import Accounts (paste)", "category": "Devin Switch", "icon": "$(add)" },
-      { "command": "devinSwitch.importFile", "title": "Import Accounts from File", "category": "Devin Switch", "icon": "$(file-add)" },
-      { "command": "devinSwitch.switch", "title": "Switch to Account", "category": "Devin Switch" },
-      { "command": "devinSwitch.switchNext", "title": "Switch to Best Available Account", "category": "Devin Switch", "icon": "$(arrow-swap)" },
-      { "command": "devinSwitch.refresh", "title": "Refresh Quota", "category": "Devin Switch", "icon": "$(refresh)" },
-      { "command": "devinSwitch.remove", "title": "Remove Account", "category": "Devin Switch", "icon": "$(trash)" },
-      { "command": "devinSwitch.toggleAuto", "title": "Toggle Auto Switch", "category": "Devin Switch" },
-      { "command": "devinSwitch.exportAccounts", "title": "Export Accounts (contains credentials)", "category": "Devin Switch" }
-    ],
-    "menus": {
-      "view/title": [
-        { "command": "devinSwitch.import", "when": "view == devinSwitch.accounts", "group": "navigation@1" },
-        { "command": "devinSwitch.switchNext", "when": "view == devinSwitch.accounts", "group": "navigation@2" },
-        { "command": "devinSwitch.refresh", "when": "view == devinSwitch.accounts", "group": "navigation@3" }
-      ],
-      "view/item/context": [
-        { "command": "devinSwitch.switch", "when": "view == devinSwitch.accounts && viewItem == account", "group": "inline" },
-        { "command": "devinSwitch.remove", "when": "view == devinSwitch.accounts && viewItem == account" }
+      "activitybar": [
+        {
+          "id": "devinSwitch",
+          "title": "Devin Switch",
+          "icon": "media/icon.svg"
+        }
       ]
     },
+    "views": {
+      "devinSwitch": [
+        {
+          "id": "devinSwitch.accounts",
+          "name": "Accounts",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "devinSwitch.import",
+        "title": "Import Accounts (paste)",
+        "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.importFile",
+        "title": "Import Accounts from File",
+        "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.switchNext",
+        "title": "Switch to Best Available Account",
+        "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.refresh",
+        "title": "Refresh Quota",
+        "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.toggleAuto",
+        "title": "Toggle Auto Switch",
+        "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.exportAccounts",
+        "title": "Export Accounts (contains credentials)",
+        "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.focus",
+        "title": "Open Devin Switch",
+        "category": "Devin Switch"
+      }
+    ],
     "configuration": {
       "title": "Devin Switch",
       "properties": {
-        "devinSwitch.autoSwitch": { "type": "boolean", "default": true, "description": "Automatically switch account when quota is low." },
-        "devinSwitch.thresholdPercent": { "type": "number", "default": 5, "minimum": 0, "maximum": 100, "description": "Switch when daily or weekly remaining quota is at or below this percent." },
-        "devinSwitch.checkIntervalMinutes": { "type": "number", "default": 3, "minimum": 1, "description": "How often the active account quota is checked." }
+        "devinSwitch.autoSwitch": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically switch account when quota is low."
+        },
+        "devinSwitch.thresholdPercent": {
+          "type": "number",
+          "default": 5,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Switch when daily or weekly remaining quota is at or below this percent."
+        },
+        "devinSwitch.checkIntervalMinutes": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "description": "How often the active account quota is checked."
+        }
       }
     }
   }

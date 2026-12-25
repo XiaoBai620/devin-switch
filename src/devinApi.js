@@ -84,7 +84,9 @@ function parseStatus(json) {
   const ps = us.planStatus || {};
   return {
     email: us.email || '',
+    name: us.name || '',
     plan: ps.planInfo?.planName || '',
+    planEnd: ps.planEnd || '',
     daily: num(pick(ps, 'dailyQuotaRemainingPercent', 'dailyRemainingPercent')),
     weekly: num(pick(ps, 'weeklyQuotaRemainingPercent', 'weeklyRemainingPercent')),
     dailyResetAt: num(pick(ps, 'dailyQuotaResetAtUnix', 'dailyResetAtUnix')),
