@@ -6,6 +6,9 @@ const { switchTo, fetchQuota } = require('./switcher');
 const { AccountsPanel } = require('./panel');
 const { checkForUpdate } = require('./updater');
 const { log, showLog } = require('./log');
+const crypto = require('crypto');
+
+const LEASE_KEY = 'devinSwitch.leader';
 
 const STALE_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 2 * 60 * 1000;
@@ -22,6 +25,23 @@ function activate(context) {
   let busy = false;
   let busyText = false;
   let panel;
+  const windowId = crypto.randomUUID();
+  let leading = false;
+
+  /** All windows share one login and one account list, so only one window may run auto switching at a time. */
+  async function isLeader() {
+    const lease = context.globalState.get(LEASE_KEY);
+    const now = Date.now();
+    const ttl = cfg().get('checkIntervalMinutes') * 2 * 60 * 1000 + 30000;
+    if (lease && lease.id !== windowId && now - lease.ts < ttl) {
+      leading = false;
+      return false;
+    }
+    await context.globalState.update(LEASE_KEY, { id: windowId, ts: now });
+    if (!leading) log(`此窗口(${windowId.slice(0, 8)})开始负责自动切号`);
+    leading = true;
+    return true;
+  }
 
   const render = () => {
     const cur = store.get(store.currentId);
@@ -84,7 +104,7 @@ function activate(context) {
 
   async function autoTick() {
     const cur = store.get(store.currentId);
-    if (busy || !cfg().get('autoSwitch') || !cur || Date.now() - lastSwitchAt < COOLDOWN_MS) return;
+    if (busy || !cfg().get('autoSwitch') || !cur || Date.now() - lastSwitchAt < COOLDOWN_MS || !(await isLeader())) return;
     busy = true;
     try {
       await refreshOne(cur);
@@ -189,7 +209,7 @@ function activate(context) {
       if (e.affectsConfiguration('devinSwitch')) render();
     }),
   );
-  log(`Devin Switch ${context.extension.packageJSON.version} 已启动,共 ${store.list().length} 个账号,自动切号:${cfg().get('autoSwitch') ? '开' : '关'}`);
+  log(`Devin Switch ${context.extension.packageJSON.version} 已启动(窗口 ${windowId.slice(0, 8)}),共 ${store.list().length} 个账号,自动切号:${cfg().get('autoSwitch') ? '开' : '关'}`);
   render();
   refreshAll(true).then(render);
   setTimeout(() => checkForUpdate(context), 15000);
