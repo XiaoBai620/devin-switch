@@ -177,7 +177,8 @@ function render() {
   for (const a of st.accounts) root.append(card(a));
   const foot = el('div', 'sub'); foot.style.textAlign = 'center'; foot.style.marginTop = '12px';
   const upd = el('a', '', '检查更新'); upd.href = '#'; upd.onclick = e => { e.preventDefault(); send('checkUpdate'); };
-  foot.append('v' + (st.version || '') + ' · ', upd);
+  const lg = el('a', '', '日志'); lg.href = '#'; lg.onclick = e => { e.preventDefault(); send('showLog'); };
+  foot.append('v' + (st.version || '') + ' · ', upd, ' · ', lg);
   root.append(foot);
 }
 $('#cancel').onclick = () => $('#dlg').close();

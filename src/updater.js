@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const { isNewer } = require('./version');
+const { log } = require('./log');
 
 const VSIX = /^devin-switch-(\d+\.\d+\.\d+)\.vsix$/;
 async function json(url) {
@@ -51,16 +52,20 @@ async function checkForUpdate(context, { manual = false } = {}) {
   try {
     const release = await latest(source);
     const current = context.extension.packageJSON.version;
+    log(`检查更新:来源 ${source},最新 ${release.version},当前 ${current}`);
     if (!isNewer(release.version, current)) {
       if (manual) vscode.window.showInformationMessage(`已是最新版本(${current})`);
       return;
     }
     if (!cfg.get('autoUpdate') && (await vscode.window.showInformationMessage(`发现新版本 ${release.version}(当前 ${current}),是否更新?`, '更新')) !== '更新') return;
+    log(`开始安装 ${release.version}`);
     await install(release);
+    log(`已安装 ${release.version},等待重新加载窗口`);
     if ((await vscode.window.showInformationMessage(`Devin Switch 已更新到 ${release.version},重新加载窗口后生效。`, '立即重新加载')) === '立即重新加载') {
       vscode.commands.executeCommand('workbench.action.reloadWindow');
     }
   } catch (e) {
+    log(`检查更新失败:${e.message}`);
     if (manual) vscode.window.showErrorMessage(`检查更新失败:${e.message}`);
   }
 }

@@ -5,6 +5,7 @@ const { parseAccounts } = require('./importer');
 const { switchTo, fetchQuota } = require('./switcher');
 const { AccountsPanel } = require('./panel');
 const { checkForUpdate } = require('./updater');
+const { log, showLog } = require('./log');
 
 const STALE_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 2 * 60 * 1000;
@@ -33,7 +34,7 @@ function activate(context) {
       auto: cfg().get('autoSwitch'),
       threshold: cfg().get('thresholdPercent'),
       busy: busyText,
-      viewMode: cfg().get('viewMode'),
+      viewMode: context.globalState.get('devinSwitch.viewMode', 'detailed'),
       version: context.extension.packageJSON.version,
     });
   };
@@ -41,15 +42,17 @@ function activate(context) {
   const work = async (text, fn) => {
     if (busy) return vscode.window.showWarningMessage('Devin Switch 正在处理,请稍后再试。');
     busy = true; busyText = text; render();
-    try { return await fn(); } catch (e) { vscode.window.showErrorMessage(`Devin Switch:${e.message}`); } finally { busy = false; busyText = false; render(); }
+    try { return await fn(); } catch (e) { log(`操作失败:${e.message}`); vscode.window.showErrorMessage(`Devin Switch:${e.message}`); } finally { busy = false; busyText = false; render(); }
   };
 
   async function refreshOne(account) {
     try {
       const q = await fetchQuota(store, account);
       await store.patch(account.id, { ...q, email: account.email || q.email, error: undefined, checkedAt: Date.now() });
+      log(`额度 ${label(account)} ${q.plan || ''} 日 ${fmt(q.daily)} 周 ${fmt(q.weekly)}`);
     } catch (e) {
       await store.patch(account.id, { error: e.message, checkedAt: Date.now() });
+      log(`额度查询失败 ${label(account)}:${e.message}`);
     }
   }
 
@@ -60,17 +63,20 @@ function activate(context) {
 
   async function switchAccount(account) {
     busyText = `正在切换到 ${label(account)}…`; render();
+    log(`开始切换到 ${label(account)}`);
     await switchTo(store, account);
+    log(`已切换到 ${label(account)}`);
     lastSwitchAt = Date.now();
     await refreshOne(store.get(account.id));
   }
 
-  async function switchBest(auto) {
+  async function switchBest(auto, reason) {
     busyText = '正在检查额度…'; render();
     await refreshAll(true);
     const threshold = cfg().get('thresholdPercent');
     const best = store.list().filter(a => a.id !== store.currentId && !a.error && remaining(a) > threshold).sort((a, b) => remaining(b) - remaining(a))[0];
     if (!best) throw new Error('没有其他还有剩余额度的账号');
+    log(`${auto ? '自动' : '手动'}切换最优账号,原因:${reason || '用户操作'},选中 ${label(best)}(剩余 ${fmt(remaining(best))})`);
     await switchAccount(best);
     vscode.window.showInformationMessage(`${auto ? '额度不足,已自动切换到' : '已切换到'} ${label(store.get(best.id))}`);
   }
@@ -82,8 +88,11 @@ function activate(context) {
     try {
       await refreshOne(cur);
       const fresh = store.get(cur.id);
-      if (fresh.error || remaining(fresh) <= cfg().get('thresholdPercent')) await switchBest(true);
+      if (fresh.error) return log(`当前账号额度查询失败,本次不切号(只有查到额度不足才会自动切号)`);
+      const threshold = cfg().get('thresholdPercent');
+      if (remaining(fresh) <= threshold) await switchBest(true, `${label(fresh)} 日 ${fmt(fresh.daily)} 周 ${fmt(fresh.weekly)} ≤ ${threshold}%`);
     } catch (e) {
+      log(`自动切号失败:${e.message}`);
       vscode.window.showWarningMessage(`Devin Switch 自动切号失败:${e.message}`);
       lastSwitchAt = Date.now();
     } finally { busy = false; busyText = false; render(); }
@@ -104,6 +113,7 @@ function activate(context) {
       await refreshAll(true);
       const failed = ids.map(id => store.get(id)).filter(a => a.error);
       const summary = `导入完成:新增 ${created} 个,更新 ${entries.length - created} 个,跳过 ${invalid} 行,失败 ${failed.length} 个。`;
+      log(summary);
       if (!failed.length) return vscode.window.showInformationMessage(summary);
       const detail = failed.slice(0, 5).map(a => `${label(a)}:${a.error}`).join('\n');
       vscode.window.showWarningMessage(`${summary}\n${detail}${failed.length > 5 ? '\n…其余请在面板中查看' : ''}`);
@@ -129,8 +139,9 @@ function activate(context) {
   }
 
   const setting = (key, value) => cfg().update(key, value, vscode.ConfigurationTarget.Global).then(render);
+  const setView = value => context.globalState.update('devinSwitch.viewMode', value).then(render);
 
-  panel = new AccountsPanel({
+  const handlers = {
     switch: m => work('正在切换…', () => switchAccount(store.get(m.id)).then(() => vscode.window.showInformationMessage(`已切换到 ${label(store.get(m.id))}`))),
     switchBest: () => work('正在切换…', () => switchBest(false)),
     refresh: m => work('正在刷新…', () => refreshOne(store.get(m.id))),
@@ -141,11 +152,16 @@ function activate(context) {
     export: exportAccounts,
     setAuto: m => setting('autoSwitch', m.value),
     checkUpdate: () => checkForUpdate(context, { manual: true }),
-    setView: m => setting('viewMode', m.value),
+    setView: m => setView(m.value),
+    showLog,
     setThreshold: m => setting('thresholdPercent', Math.min(100, Math.max(0, m.value || 0))),
-  });
+  };
+  panel = new AccountsPanel(Object.fromEntries(Object.entries(handlers).map(([name, fn]) => [name, async m => {
+    try { await fn(m); } catch (e) { log(`${name} 失败:${e.message}`); vscode.window.showErrorMessage(`Devin Switch:${e.message}`); }
+  }])));
 
   const reg = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+  reg('devinSwitch.showLog', showLog);
   reg('devinSwitch.focus', () => vscode.commands.executeCommand('devinSwitch.accounts.focus'));
   reg('devinSwitch.import', async () => {
     const text = await vscode.window.showInputBox({ prompt: '粘贴账号(auth1_ 令牌、邮箱----密码、JSON)', ignoreFocusOut: true });
@@ -172,6 +188,7 @@ function activate(context) {
       if (e.affectsConfiguration('devinSwitch')) render();
     }),
   );
+  log(`Devin Switch ${context.extension.packageJSON.version} 已启动,共 ${store.list().length} 个账号,自动切号:${cfg().get('autoSwitch') ? '开' : '关'}`);
   render();
   refreshAll(true).then(render);
   setTimeout(() => checkForUpdate(context), 15000);

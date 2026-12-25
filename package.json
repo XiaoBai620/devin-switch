@@ -2,7 +2,7 @@
   "name": "devin-switch",
   "displayName": "Devin Switch",
   "description": "Devin/Windsurf 多账号管理与自动切号(基于 auth1 令牌)",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -78,6 +78,11 @@
         "command": "devinSwitch.checkUpdate",
         "title": "检查更新",
         "category": "Devin Switch"
+      },
+      {
+        "command": "devinSwitch.showLog",
+        "title": "显示日志",
+        "category": "Devin Switch"
       }
     ],
     "configuration": {
@@ -100,19 +105,6 @@
           "default": 3,
           "minimum": 1,
           "description": "检查当前账号额度的间隔(分钟)"
-        },
-        "devinSwitch.viewMode": {
-          "type": "string",
-          "enum": [
-            "detailed",
-            "compact"
-          ],
-          "enumDescriptions": [
-            "详细:进度条、重置时间、到期时间",
-            "简约:圆环显示日/周额度"
-          ],
-          "default": "detailed",
-          "description": "账号列表的显示方式"
         },
         "devinSwitch.updateSource": {
           "type": "string",
