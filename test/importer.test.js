@@ -43,6 +43,15 @@ test('parses JSON arrays and wrapped objects', () => {
   assert.strictEqual(entries[1].password, 'p');
 });
 
+test('parseStatus treats a missing quota beside a present one as exhausted', () => {
+  const s = parseStatus({ userStatus: { planStatus: { planInfo: { planName: 'Pro' }, weeklyQuotaRemainingPercent: 50 } } });
+  assert.strictEqual(s.daily, 0);
+  assert.strictEqual(s.weekly, 50);
+  const none = parseStatus({ userStatus: { planStatus: { planInfo: { planName: 'X' } } } });
+  assert.strictEqual(none.daily, undefined);
+  assert.strictEqual(none.weekly, undefined);
+});
+
 test('proto string fields round trip, skipping varints', () => {
   const buf = Buffer.concat([stringField(1, 'devin-session-token$x'), Buffer.from([0x10, 0x01]), stringField(4, 'acct'), stringField(300, 'big')]);
   assert.deepStrictEqual(firstStrings(buf), { 1: 'devin-session-token$x', 4: 'acct', 300: 'big' });

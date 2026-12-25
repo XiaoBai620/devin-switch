@@ -108,6 +108,7 @@ function activate(context) {
     busy = true;
     try {
       await refreshOne(cur);
+      await refreshAll(true);
       const fresh = store.get(cur.id);
       if (fresh.error) return log(`当前账号额度查询失败,本次不切号(只有查到额度不足才会自动切号)`);
       const threshold = cfg().get('thresholdPercent');

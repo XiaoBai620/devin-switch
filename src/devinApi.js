@@ -101,13 +101,18 @@ const num = v => (v === undefined ? undefined : Number(v));
 function parseStatus(json) {
   const us = json.userStatus || {};
   const ps = us.planStatus || {};
+  let daily = num(pick(ps, 'dailyQuotaRemainingPercent', 'dailyRemainingPercent'));
+  let weekly = num(pick(ps, 'weeklyQuotaRemainingPercent', 'weeklyRemainingPercent'));
+  // The JSON omits zero-valued fields, so a missing quota next to a present one means it is used up.
+  if (daily === undefined && weekly !== undefined) daily = 0;
+  if (weekly === undefined && daily !== undefined) weekly = 0;
   return {
     email: us.email || '',
     name: us.name || '',
     plan: ps.planInfo?.planName || '',
     planEnd: ps.planEnd || '',
-    daily: num(pick(ps, 'dailyQuotaRemainingPercent', 'dailyRemainingPercent')),
-    weekly: num(pick(ps, 'weeklyQuotaRemainingPercent', 'weeklyRemainingPercent')),
+    daily,
+    weekly,
     dailyResetAt: num(pick(ps, 'dailyQuotaResetAtUnix', 'dailyResetAtUnix')),
     weeklyResetAt: num(pick(ps, 'weeklyQuotaResetAtUnix', 'weeklyResetAtUnix')),
   };
