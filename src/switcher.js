@@ -3,15 +3,23 @@ const api = require('./devinApi');
 
 const AUTH_EXTENSION = 'codeium.windsurf-auth';
 
-/** Resolve stored credentials to an authenticated backend context, upgrading password -> auth1 once. */
+/** Exchange a stored email+password for a long-lived auth1 token (once), keeping only the token's reuse afterwards. */
+async function ensureAuth1(store, account, cred) {
+  if (cred.auth1 || !cred.password || !cred.email) return cred;
+  const probe = await api.probeAccount(cred.email);
+  if (probe.method === 'not_found') throw new Error('账号不存在');
+  if (!probe.hasPassword) throw new Error('该账号没有密码(验证码账号),请登录 app.devin.ai 复制 auth1 令牌后导入');
+  cred.auth1 = await api.passwordLogin(cred.email, cred.password);
+  await store.saveCredentials(account.id, cred);
+  await store.patch(account.id, { auth1Tail: cred.auth1.slice(-8) });
+  return cred;
+}
+
+/** Resolve stored credentials to an authenticated backend context. */
 async function sessionContext(store, account) {
   const cred = await store.credentials(account.id);
   if (!cred) throw new Error('没有保存的凭据');
-  if (!cred.auth1 && cred.password && cred.email) {
-    cred.auth1 = await api.passwordLogin(cred.email, cred.password);
-    await store.saveCredentials(account.id, cred);
-    await store.patch(account.id, { auth1Tail: cred.auth1.slice(-8) });
-  }
+  await ensureAuth1(store, account, cred);
   if (cred.auth1) return api.postAuth(cred.auth1);
   if (cred.session) return { sessionToken: cred.session };
   throw new Error('账号没有可用的凭据');

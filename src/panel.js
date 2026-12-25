@@ -33,6 +33,19 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fill{height:100%;border-radius:3px}
 .err{color:var(--bad);font-size:11px;margin:6px 0;word-break:break-word}
 .acts{display:flex;gap:4px;margin-top:8px}
+.card.mini{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:8px 10px}
+.rings{display:flex;gap:6px}
+.ring{position:relative;width:38px;text-align:center}
+.ring svg{display:block;width:38px;height:38px;transform:rotate(-90deg)}
+.ring .bg{fill:none;stroke:#8883;stroke-width:4}
+.ring .fg{fill:none;stroke-width:4;stroke-linecap:round}
+.ring b{position:absolute;left:0;right:0;top:11px;font-size:10px;font-weight:600}
+.ring i{display:block;font-style:normal;font-size:10px;color:var(--vscode-descriptionForeground);margin-top:1px}
+.mini .body{min-width:0}
+.mini .mail{font-size:12px}
+.mini .acts{margin-top:4px}
+.mini .btn{padding:2px 7px;font-size:11px}
+.mini .tag.now{padding:1px 5px}
 .empty{text-align:center;color:var(--vscode-descriptionForeground);padding:28px 8px}
 dialog{width:calc(100% - 24px);max-width:420px;padding:12px;border-radius:6px;border:1px solid var(--vscode-focusBorder);background:var(--vscode-editor-background);color:var(--vscode-foreground)}
 dialog::backdrop{background:#0008}
@@ -47,7 +60,7 @@ const vscode = acquireVsCodeApi();
 const $ = (s, el = document) => el.querySelector(s);
 const send = (type, extra) => vscode.postMessage({ type, ...extra });
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-let st = { accounts: [], currentId: '', auto: true, threshold: 5, busy: false };
+let st = { accounts: [], currentId: '', auto: true, threshold: 5, busy: false, viewMode: 'detailed' };
 
 const color = p => (p > 30 ? 'var(--ok)' : p > 10 ? 'var(--warn)' : 'var(--bad)');
 const pad = n => String(n).padStart(2, '0');
@@ -73,7 +86,49 @@ function expiry(a) {
   const ms = Date.parse(a.planEnd), days = Math.ceil((ms - Date.now()) / 864e5);
   return '到期时间 ' + date(ms) + (days >= 0 ? '（还剩 ' + days + ' 天）' : '（已过期）');
 }
+function ring(name, pct) {
+  const NS = 'http://www.w3.org/2000/svg', R = 15, C = 2 * Math.PI * R;
+  const box = el('div', 'ring');
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 38 38');
+  const mk = (cls, extra) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', cls); c.setAttribute('cx', 19); c.setAttribute('cy', 19); c.setAttribute('r', R); for (const k in extra) c.setAttribute(k, extra[k]); return c; };
+  svg.append(mk('bg', {}), mk('fg', { stroke: color(pct ?? 0), 'stroke-dasharray': C, 'stroke-dashoffset': C * (1 - (pct ?? 0) / 100) }));
+  box.append(svg, el('b', '', pct === undefined ? '?' : Math.round(pct)), el('i', '', name));
+  return box;
+}
+function shortUntil(unix) {
+  if (!unix) return '';
+  const s = unix - Date.now() / 1000;
+  if (s <= 0) return '重置中';
+  const h = Math.floor(s / 3600);
+  return h >= 24 ? Math.floor(h / 24) + '天' + (h % 24) + '时' : h + '时' + Math.floor((s % 3600) / 60) + '分';
+}
+function miniCard(a) {
+  const cur = a.id === st.currentId;
+  const c = el('div', 'card mini' + (cur ? ' cur' : ''));
+  const rings = el('div', 'rings');
+  if (a.error) { const e = el('div', 'err', '出错'); e.style.width = '82px'; rings.append(e); }
+  else rings.append(ring('日', a.daily), ring('周', a.weekly));
+  const body = el('div', 'body'), h = el('div', 'head');
+  h.append(el('div', 'mail', a.email || a.label));
+  if (a.plan) h.append(el('span', 'tag plan', a.plan));
+  if (cur) h.append(el('span', 'tag now', '使用中'));
+  body.append(h);
+  const info = a.error ? a.error : ['日 ' + shortUntil(a.dailyResetAt) + '后重置', '周 ' + shortUntil(a.weeklyResetAt) + '后重置', a.planEnd ? '到期 ' + date(Date.parse(a.planEnd)).slice(0, 10) : ''].filter(x => x.trim().length > 2).join(' · ');
+  const sub = el('div', a.error ? 'err' : 'sub', info); sub.style.margin = '2px 0';
+  body.append(sub);
+  const acts = el('div', 'acts');
+  const sw = el('button', 'btn primary', cur ? '重新登录' : '切换'); sw.onclick = () => send('switch', { id: a.id });
+  const rf = el('button', 'btn', '刷新'); rf.onclick = () => send('refresh', { id: a.id });
+  const rm = el('button', 'btn ghost', '删除'); rm.onclick = () => send('remove', { id: a.id });
+  acts.append(sw, rf, el('span', 'sp'), rm);
+  for (const b of acts.querySelectorAll('button')) b.disabled = st.busy;
+  body.append(acts);
+  c.title = [a.email || a.label, '检查于 ' + (a.checkedAt ? date(a.checkedAt) : '从未'), a.planEnd ? expiry(a) : ''].filter(Boolean).join(String.fromCharCode(10));
+  c.append(rings, body);
+  return c;
+}
 function card(a) {
+  if (st.viewMode === 'compact') return miniCard(a);
   const c = el('div', 'card' + (a.id === st.currentId ? ' cur' : ''));
   const h = el('div', 'head');
   h.append(el('div', 'mail', a.email || a.label));
@@ -101,12 +156,13 @@ function card(a) {
 function render() {
   const root = $('#root'); root.replaceChildren();
   const bar = el('div', 'bar');
-  const add = el('button', 'btn primary', '导入账号'); add.onclick = () => $('#dlg').showModal();
-  const file = el('button', 'btn', '从文件导入'); file.onclick = () => send('importFile');
-  const best = el('button', 'btn', '切换到最优账号'); best.onclick = () => send('switchBest');
-  const all = el('button', 'btn ghost', '全部刷新'); all.onclick = () => send('refreshAll');
+  const add = el('button', 'btn primary', '导入'); add.onclick = () => $('#dlg').showModal();
+  const file = el('button', 'btn', '文件导入'); file.onclick = () => send('importFile');
+  const best = el('button', 'btn', '切换最优'); best.onclick = () => send('switchBest');
+  const all = el('button', 'btn ghost', '刷新'); all.onclick = () => send('refreshAll');
   const more = el('button', 'btn ghost', '导出'); more.onclick = () => send('export');
-  bar.append(add, file, best, el('span', 'sp'), all, more);
+  const view = el('button', 'btn ghost', st.viewMode === 'compact' ? '详细' : '简约'); view.onclick = () => send('setView', { value: st.viewMode === 'compact' ? 'detailed' : 'compact' });
+  bar.append(add, file, best, el('span', 'sp'), all, view, more);
   for (const b of [best, all]) b.disabled = st.busy || !st.accounts.length;
   root.append(bar);
   const auto = el('div', 'auto');
@@ -119,6 +175,10 @@ function render() {
   if (st.busy) root.append(el('div', 'sub', st.busy === true ? '处理中…' : st.busy));
   if (!st.accounts.length) root.append(el('div', 'empty', '还没有账号。点击“导入账号”,粘贴 auth1 令牌、邮箱----密码,或 JSON。'));
   for (const a of st.accounts) root.append(card(a));
+  const foot = el('div', 'sub'); foot.style.textAlign = 'center'; foot.style.marginTop = '12px';
+  const upd = el('a', '', '检查更新'); upd.href = '#'; upd.onclick = e => { e.preventDefault(); send('checkUpdate'); };
+  foot.append('v' + (st.version || '') + ' · ', upd);
+  root.append(foot);
 }
 $('#cancel').onclick = () => $('#dlg').close();
 $('#ok').onclick = () => { const t = $('#txt').value; if (t.trim()) send('import', { text: t }); $('#txt').value = ''; $('#dlg').close(); };
@@ -131,7 +191,7 @@ class AccountsPanel {
   constructor(handlers) {
     this.handlers = handlers;
     this.view = undefined;
-    this.state = { accounts: [], currentId: '', auto: true, threshold: 5, busy: false };
+    this.state = { accounts: [], currentId: '', auto: true, threshold: 5, busy: false, viewMode: 'detailed' };
   }
 
   resolveWebviewView(view) {

@@ -3,6 +3,7 @@ const { stringField, firstStrings } = require('./proto');
 const BACKEND = 'https://web-backend.windsurf.com/exa.seat_management_pb.SeatManagementService';
 const STATUS_URL = 'https://server.self-serve.windsurf.com/exa.seat_management_pb.SeatManagementService/GetUserStatus';
 const PASSWORD_LOGIN_URL = 'https://windsurf.com/_devin-auth/password/login';
+const CONNECTIONS_URL = 'https://windsurf.com/_devin-auth/connections';
 
 class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
@@ -27,14 +28,32 @@ function protoHeaders(extra) {
   return { 'Content-Type': 'application/proto', 'connect-protocol-version': '1', Accept: 'application/proto', Origin: 'https://windsurf.com', Referer: 'https://windsurf.com/', ...extra };
 }
 
-async function passwordLogin(email, password) {
-  const res = await request(PASSWORD_LOGIN_URL, {
+/** How an email signs in: { method: 'auth1' | 'not_found' | ..., hasPassword } */
+async function probeAccount(email) {
+  const res = await request(CONNECTIONS_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: 'https://windsurf.com', Referer: 'https://windsurf.com/account/login' },
-    body: JSON.stringify({ email, password, product: 'Windsurf' }),
-  }, 'Password login');
+    headers: { 'Content-Type': 'application/json', Origin: 'https://windsurf.com' },
+    body: JSON.stringify({ product: 'windsurf', email }),
+  }, 'Account probe');
+  const m = (await res.json()).auth_method || {};
+  return { method: m.method, hasPassword: !!m.has_password };
+}
+
+const LOGIN_ERRORS = { 400: '邮箱或密码错误', 401: '邮箱或密码错误', 403: '邮箱或密码错误', 404: '账号不存在', 429: '登录太频繁,请稍后再试' };
+
+async function passwordLogin(email, password) {
+  let res;
+  try {
+    res = await request(PASSWORD_LOGIN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://windsurf.com', Referer: 'https://windsurf.com/account/login' },
+      body: JSON.stringify({ email, password, product: 'Windsurf' }),
+    }, 'Password login');
+  } catch (e) {
+    throw LOGIN_ERRORS[e.status] ? new ApiError(LOGIN_ERRORS[e.status], e.status) : e;
+  }
   const json = await res.json();
-  if (!String(json.token || '').startsWith('auth1_')) throw new Error('Password login returned no auth1 token');
+  if (!String(json.token || '').startsWith('auth1_')) throw new Error('登录响应里没有 auth1 令牌');
   return json.token;
 }
 
@@ -103,4 +122,4 @@ async function getUserStatus(sessionToken, ideVersion = '1.0.0') {
   return parseStatus(await res.json());
 }
 
-module.exports = { ApiError, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };
+module.exports = { ApiError, probeAccount, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };

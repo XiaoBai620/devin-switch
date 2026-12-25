@@ -15,12 +15,14 @@ function fromObject(o) {
 function fromLine(line) {
   const token = [AUTH1, SESSION].find(re => re.test(line));
   if (token) return token === AUTH1 ? { auth1: line } : { session: line };
-  const m = line.match(/^([^\s@,:|]+@[^\s@,:|]+\.[^\s@,:|]+)\s*(?:----|[|,:\t ])\s*(\S.*)$/);
+  const m = line.match(/^([^\s@,:|]+@[^\s@,:|]+?\.[^\s@,:|]+?)\s*(?:----|[|,:\t ])\s*(\S.*)$/);
   if (!m) return null;
   const [, email, rest] = m;
-  if (AUTH1.test(rest)) return { email, auth1: rest };
-  if (SESSION.test(rest)) return { email, session: rest };
-  return { email, password: rest };
+  const parts = rest.split('----').map(p => p.trim()).filter(Boolean);
+  const auth1 = parts.find(p => AUTH1.test(p));
+  const session = parts.find(p => SESSION.test(p));
+  const password = parts.find(p => p !== auth1 && p !== session);
+  return { email, ...(auth1 && { auth1 }), ...(session && { session }), ...(password && { password }) };
 }
 
 /** Parse pasted text / file content into credential entries; also reports unparsable lines. */

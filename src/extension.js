@@ -4,6 +4,7 @@ const { Store } = require('./store');
 const { parseAccounts } = require('./importer');
 const { switchTo, fetchQuota } = require('./switcher');
 const { AccountsPanel } = require('./panel');
+const { checkForUpdate } = require('./updater');
 
 const STALE_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 2 * 60 * 1000;
@@ -32,6 +33,8 @@ function activate(context) {
       auto: cfg().get('autoSwitch'),
       threshold: cfg().get('thresholdPercent'),
       busy: busyText,
+      viewMode: cfg().get('viewMode'),
+      version: context.extension.packageJSON.version,
     });
   };
 
@@ -91,10 +94,19 @@ function activate(context) {
     if (!entries.length) return vscode.window.showWarningMessage(`没有识别到有效账号(${invalid} 行无法识别)。`);
     await work('正在导入…', async () => {
       let created = 0;
-      for (const e of entries) if ((await store.upsert(e)).created) created++;
-      busyText = '正在获取账号信息…'; render();
+      const ids = [];
+      for (const e of entries) {
+        const { account, created: isNew } = await store.upsert(e);
+        ids.push(account.id);
+        if (isNew) created++;
+      }
+      busyText = `正在登录并获取账号信息(共 ${ids.length} 个)…`; render();
       await refreshAll(true);
-      vscode.window.showInformationMessage(`导入完成:新增 ${created} 个,更新 ${entries.length - created} 个,跳过 ${invalid} 行。`);
+      const failed = ids.map(id => store.get(id)).filter(a => a.error);
+      const summary = `导入完成:新增 ${created} 个,更新 ${entries.length - created} 个,跳过 ${invalid} 行,失败 ${failed.length} 个。`;
+      if (!failed.length) return vscode.window.showInformationMessage(summary);
+      const detail = failed.slice(0, 5).map(a => `${label(a)}:${a.error}`).join('\n');
+      vscode.window.showWarningMessage(`${summary}\n${detail}${failed.length > 5 ? '\n…其余请在面板中查看' : ''}`);
     });
   }
 
@@ -128,6 +140,8 @@ function activate(context) {
     importFile,
     export: exportAccounts,
     setAuto: m => setting('autoSwitch', m.value),
+    checkUpdate: () => checkForUpdate(context, { manual: true }),
+    setView: m => setting('viewMode', m.value),
     setThreshold: m => setting('thresholdPercent', Math.min(100, Math.max(0, m.value || 0))),
   });
 
@@ -140,6 +154,7 @@ function activate(context) {
   reg('devinSwitch.importFile', importFile);
   reg('devinSwitch.switchNext', () => work('正在切换…', () => switchBest(false)));
   reg('devinSwitch.refresh', () => work('正在刷新…', () => refreshAll()));
+  reg('devinSwitch.checkUpdate', () => checkForUpdate(context, { manual: true }));
   reg('devinSwitch.toggleAuto', () => setting('autoSwitch', !cfg().get('autoSwitch')));
   reg('devinSwitch.exportAccounts', exportAccounts);
 
@@ -159,6 +174,9 @@ function activate(context) {
   );
   render();
   refreshAll(true).then(render);
+  setTimeout(() => checkForUpdate(context), 15000);
+  const updateTimer = setInterval(() => checkForUpdate(context), 6 * 60 * 60 * 1000);
+  context.subscriptions.push({ dispose: () => clearInterval(updateTimer) });
 }
 
 function deactivate() {}
