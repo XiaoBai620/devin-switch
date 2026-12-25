@@ -2,7 +2,7 @@
   "name": "devin-switch",
   "displayName": "Devin Switch",
   "description": "Devin/Windsurf 多账号管理与自动切号(基于 auth1 令牌)",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -108,8 +108,8 @@
         },
         "devinSwitch.updateSource": {
           "type": "string",
-          "default": "XiaoBai620/devin-switch",
-          "description": "更新来源:本地文件夹(放 devin-switch-x.y.z.vsix)、GitHub 的 owner/repo(读取最新 Release 里的 .vsix),或返回 {\"version\",\"url\"} 的清单网址"
+          "default": "",
+          "description": "更新来源,留空则使用本扩展的 GitHub 仓库。也可填本地文件夹(放 devin-switch-x.y.z.vsix)、GitHub 的 owner/repo,或返回 {\"version\",\"url\"} 的清单网址"
         },
         "devinSwitch.autoUpdate": {
           "type": "boolean",

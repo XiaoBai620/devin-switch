@@ -41,12 +41,15 @@ async function install(release) {
   await vscode.commands.executeCommand('workbench.extensions.installExtension', vscode.Uri.file(file));
 }
 
+/** The repository declared in package.json, as "owner/repo". */
+const defaultSource = context => /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(context.extension.packageJSON.repository?.url || '')?.[1] || '';
+
 /** Returns a short status text. `manual` shows messages even when already up to date. */
 async function checkForUpdate(context, { manual = false } = {}) {
   const cfg = vscode.workspace.getConfiguration('devinSwitch');
-  const source = (cfg.get('updateSource') || '').trim();
+  const source = (cfg.get('updateSource') || defaultSource(context)).trim();
   if (!source) {
-    if (manual) vscode.window.showWarningMessage('还没有设置更新来源。请在设置里填写 devinSwitch.updateSource(本地文件夹、GitHub 的 owner/repo,或更新清单网址)。');
+    if (manual) vscode.window.showWarningMessage('没有可用的更新来源。请在设置里填写 devinSwitch.updateSource(本地文件夹、GitHub 的 owner/repo,或更新清单网址)。');
     return;
   }
   try {
