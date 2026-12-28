@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { isNewer } = require('./version');
 const { log } = require('./log');
+const { githubLatest } = require('./github');
 
 const VSIX = /^devin-switch-(\d+\.\d+\.\d+)\.vsix$/;
 async function json(url) {
@@ -20,10 +21,7 @@ async function latest(source) {
     return { version: m.version, url: m.url };
   }
   if (/^[\w.-]+\/[\w.-]+$/.test(source) && !(await fs.stat(source).catch(() => null))) {
-    const r = await json(`https://api.github.com/repos/${source}/releases/latest`);
-    const asset = (r.assets || []).find(a => a.name.endsWith('.vsix'));
-    if (!asset) throw new Error('最新发布里没有 .vsix 文件');
-    return { version: r.tag_name, url: asset.browser_download_url };
+    return githubLatest(source);
   }
   const best = (await fs.readdir(source)).map(f => ({ f, m: VSIX.exec(f) })).filter(x => x.m).sort((a, b) => (isNewer(a.m[1], b.m[1]) ? -1 : 1))[0];
   if (!best) throw new Error('该文件夹里没有 devin-switch-*.vsix');

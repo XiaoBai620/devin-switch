@@ -10,7 +10,7 @@ const CONNECTIONS_URL = 'https://windsurf.com/_devin-auth/connections';
 async function request(url, init, what) {
   let res;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
   } catch (e) {
     throw new ApiError(`${what}:网络错误(${networkReason(e)})`, 0, 'network');
   }
@@ -22,7 +22,7 @@ async function request(url, init, what) {
   return res;
 }
 
-const retry = fn => retryWith(fn, { onRetry: log });
+const retry = (fn, limit) => retryWith(fn, { onRetry: log, limit });
 
 function protoHeaders(extra) {
   return { 'Content-Type': 'application/proto', 'connect-protocol-version': '1', Accept: 'application/proto', Origin: 'https://windsurf.com', Referer: 'https://windsurf.com/', ...extra };
@@ -58,7 +58,7 @@ async function passwordLogin(email, password) {
 }
 
 /** auth1 token -> { sessionToken, auth1, accountId, orgId } */
-async function postAuth(auth1) {
+async function postAuth(auth1, limit) {
   return retry(async () => {
     const res = await request(`${BACKEND}/WindsurfPostAuth`, {
       method: 'POST',
@@ -68,7 +68,7 @@ async function postAuth(auth1) {
     const f = firstStrings(Buffer.from(await res.arrayBuffer()));
     if (!f[1]?.startsWith('devin-session-token$')) throw new Error('换取会话:响应里没有会话令牌');
     return { sessionToken: f[1], auth1: f[3] || auth1, accountId: f[4] || '', orgId: f[5] || '' };
-  });
+  }, limit);
 }
 
 function sessionHeaders(ctx) {
@@ -118,7 +118,7 @@ function parseStatus(json) {
   };
 }
 
-async function getUserStatus(sessionToken, ideVersion = '1.0.0') {
+async function getUserStatus(sessionToken, ideVersion = '1.0.0', limit) {
   return retry(async () => {
     const res = await request(STATUS_URL, {
       method: 'POST',
@@ -126,7 +126,7 @@ async function getUserStatus(sessionToken, ideVersion = '1.0.0') {
       body: JSON.stringify({ metadata: { ide_name: 'WINDSURF', ide_version: ideVersion, extension_version: ideVersion, api_key: sessionToken } }),
     }, '查询额度');
     return parseStatus(await res.json());
-  });
+  }, limit);
 }
 
 module.exports = { probeAccount, passwordLogin, postAuth, getOneTimeToken, getUserStatus, parseStatus };

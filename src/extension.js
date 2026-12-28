@@ -16,6 +16,22 @@ const CONFIRM_TICKS = 2;
 const cfg = () => vscode.workspace.getConfiguration('devinSwitch');
 const remaining = a => Math.min(a.daily ?? 100, a.weekly ?? 100);
 const label = a => a.email || `auth1…${a.auth1Tail || a.id.slice(0, 6)}`;
+const TIER = { max: 3, pro: 2, trial: 1 };
+const tier = a => TIER[Object.keys(TIER).find(k => (a.plan || '').toLowerCase().includes(k))] || 0;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
+const SETTINGS = {
+  autoSwitch: v => !!v,
+  thresholdPercent: v => clamp(v, 0, 100),
+  checkIntervalMinutes: v => clamp(v, 1, 1440),
+  autoRefreshMinutes: v => clamp(v, 0, 1440),
+  autoUpdate: v => !!v,
+};
+const REFRESH_CAP_MS = 60000;
+const REFRESH_CONCURRENCY = 4;
+const withTimeout = (p, ms, message) => {
+  let t;
+  return Promise.race([p, new Promise((_, reject) => { t = setTimeout(() => reject(new Error(message)), ms); })]).finally(() => clearTimeout(t));
+};
 const fmt = v => (v === undefined ? '?' : `${Math.round(v)}%`);
 
 function activate(context) {
@@ -29,6 +45,9 @@ function activate(context) {
   const windowId = crypto.randomUUID();
   let leading = false;
   let lowStreak = 0;
+  let progress;
+  let allRun;
+  const inflight = new Map();
 
   /** All windows share one login and one account list, so only one window may run auto switching at a time. */
   async function isLeader() {
@@ -53,8 +72,9 @@ function activate(context) {
     panel.update({
       accounts: store.list().map(a => ({ ...a, label: label(a) })),
       currentId: store.currentId,
-      auto: cfg().get('autoSwitch'),
-      threshold: cfg().get('thresholdPercent'),
+      settings: Object.fromEntries(Object.keys(SETTINGS).map(k => [k, cfg().get(k)])),
+      refreshing: [...inflight.keys()],
+      progress,
       busy: busyText,
       viewMode: context.globalState.get('devinSwitch.viewMode', 'detailed'),
       version: context.extension.packageJSON.version,
@@ -67,20 +87,30 @@ function activate(context) {
     try { return await fn(); } catch (e) { log(`操作失败:${e.message}`); vscode.window.showErrorMessage(`Devin Switch:${e.message}`); } finally { busy = false; busyText = false; render(); }
   };
 
-  async function refreshOne(account) {
-    try {
-      const q = await fetchQuota(store, account);
+  /** One lookup per account at a time; never blocks the UI and always ends (hard cap) so a hung request cannot freeze a card. */
+  function refreshOne(account) {
+    if (inflight.has(account.id)) return inflight.get(account.id);
+    const run = withTimeout(fetchQuota(store, account), REFRESH_CAP_MS, `查询超时(${REFRESH_CAP_MS / 1000} 秒无结果)`).then(async q => {
       await store.patch(account.id, { ...q, email: account.email || q.email, error: undefined, checkedAt: Date.now() });
       log(`额度 ${label(account)} ${q.plan || ''} 日 ${fmt(q.daily)} 周 ${fmt(q.weekly)}`);
-    } catch (e) {
+    }, async e => {
       await store.patch(account.id, { error: e.message, checkedAt: Date.now() });
       log(`额度查询失败 ${label(account)}:${e.message}`);
-    }
+    }).finally(() => { inflight.delete(account.id); render(); });
+    inflight.set(account.id, run);
+    render();
+    return run;
   }
 
-  async function refreshAll(onlyStale = false) {
-    const targets = store.list().filter(a => !onlyStale || !a.checkedAt || a.error || Date.now() - a.checkedAt > STALE_MS);
-    for (let i = 0; i < targets.length; i += 3) await Promise.all(targets.slice(i, i + 3).map(refreshOne));
+  function refreshAll(onlyStale = false) {
+    if (allRun) return onlyStale ? allRun : allRun.then(() => refreshAll());
+    return allRun = (async () => {
+      const targets = store.list().filter(a => !onlyStale || !a.checkedAt || a.error || Date.now() - a.checkedAt > STALE_MS);
+      progress = { done: 0, total: targets.length }; render();
+      let next = 0;
+      const worker = async () => { while (next < targets.length) { await refreshOne(targets[next++]); progress.done++; render(); } };
+      await Promise.all(Array.from({ length: Math.min(REFRESH_CONCURRENCY, targets.length) }, worker));
+    })().finally(() => { allRun = undefined; progress = undefined; render(); });
   }
 
   async function switchAccount(account) {
@@ -98,7 +128,7 @@ function activate(context) {
     busyText = '正在检查额度…'; render();
     await refreshAll(true);
     const threshold = cfg().get('thresholdPercent');
-    const best = store.list().filter(a => a.id !== store.currentId && !a.error && remaining(a) > threshold).sort((a, b) => remaining(b) - remaining(a))[0];
+    const best = store.list().filter(a => a.id !== store.currentId && !a.error && remaining(a) > threshold).sort((a, b) => remaining(b) - remaining(a) || tier(b) - tier(a))[0];
     if (!best) throw new Error('没有其他还有剩余额度的账号');
     log(`${auto ? '自动' : '手动'}切换最优账号,原因:${reason || '用户操作'},选中 ${label(best)}(剩余 ${fmt(remaining(best))})`);
     await switchAccount(best);
@@ -108,7 +138,6 @@ function activate(context) {
   async function autoTick() {
     const cur = store.get(store.currentId);
     if (busy || !cfg().get('autoSwitch') || !cur || Date.now() - lastSwitchAt < COOLDOWN_MS || !(await isLeader())) return;
-    busy = true;
     try {
       await refreshOne(cur);
       await refreshAll(true);
@@ -119,6 +148,7 @@ function activate(context) {
       lowStreak++;
       if (lowStreak < CONFIRM_TICKS) return log(`${label(fresh)} 额度偏低(日 ${fmt(fresh.daily)} 周 ${fmt(fresh.weekly)}),需连续 ${CONFIRM_TICKS} 次确认才切号(${lowStreak}/${CONFIRM_TICKS})`);
       lowStreak = 0;
+      busy = true;
       await switchBest(true, `${label(fresh)} 日 ${fmt(fresh.daily)} 周 ${fmt(fresh.weekly)} ≤ ${threshold}%,已连续 ${CONFIRM_TICKS} 次确认`);
     } catch (e) {
       log(`自动切号失败:${e.message}`);
@@ -143,7 +173,7 @@ function activate(context) {
       const failed = ids.map(id => store.get(id)).filter(a => a.error);
       const summary = `导入完成:新增 ${created} 个,更新 ${entries.length - created} 个,跳过 ${invalid} 行,失败 ${failed.length} 个。`;
       log(summary);
-      if (!failed.length) return vscode.window.showInformationMessage(summary);
+      if (!failed.length) { vscode.window.showInformationMessage(summary); return; }
       const detail = failed.slice(0, 5).map(a => `${label(a)}:${a.error}`).join('\n');
       vscode.window.showWarningMessage(`${summary}\n${detail}${failed.length > 5 ? '\n…其余请在面板中查看' : ''}`);
     });
@@ -171,19 +201,18 @@ function activate(context) {
   const setView = value => context.globalState.update('devinSwitch.viewMode', value).then(render);
 
   const handlers = {
-    switch: m => work('正在切换…', () => switchAccount(store.get(m.id)).then(() => vscode.window.showInformationMessage(`已切换到 ${label(store.get(m.id))}`))),
+    switch: m => work('正在切换…', async () => { await switchAccount(store.get(m.id)); vscode.window.showInformationMessage(`已切换到 ${label(store.get(m.id))}`); }),
     switchBest: () => work('正在切换…', () => switchBest(false)),
-    refresh: m => work('正在刷新…', () => refreshOne(store.get(m.id))),
-    refreshAll: () => work('正在刷新…', () => refreshAll()),
+    refresh: m => refreshOne(store.get(m.id)),
+    refreshAll: () => refreshAll(),
     remove: m => removeAccount(m.id),
     import: m => importText(m.text),
     importFile,
     export: exportAccounts,
-    setAuto: m => setting('autoSwitch', m.value),
+    setConfig: m => SETTINGS[m.key] && setting(m.key, SETTINGS[m.key](m.value)),
     checkUpdate: () => checkForUpdate(context, { manual: true }),
     setView: m => setView(m.value),
     showLog,
-    setThreshold: m => setting('thresholdPercent', Math.min(100, Math.max(0, m.value || 0))),
   };
   panel = new AccountsPanel(Object.fromEntries(Object.entries(handlers).map(([name, fn]) => [name, async m => {
     try { await fn(m); } catch (e) { log(`${name} 失败:${e.message}`); vscode.window.showErrorMessage(`Devin Switch:${e.message}`); }
@@ -198,22 +227,25 @@ function activate(context) {
   });
   reg('devinSwitch.importFile', importFile);
   reg('devinSwitch.switchNext', () => work('正在切换…', () => switchBest(false)));
-  reg('devinSwitch.refresh', () => work('正在刷新…', () => refreshAll()));
+  reg('devinSwitch.refresh', () => refreshAll());
   reg('devinSwitch.checkUpdate', () => checkForUpdate(context, { manual: true }));
   reg('devinSwitch.toggleAuto', () => setting('autoSwitch', !cfg().get('autoSwitch')));
   reg('devinSwitch.exportAccounts', exportAccounts);
 
   context.subscriptions.push(status, vscode.window.registerWebviewViewProvider('devinSwitch.accounts', panel));
-  let timer;
+  let timer, refreshTimer;
   const schedule = () => {
     clearInterval(timer);
+    clearInterval(refreshTimer);
     timer = setInterval(autoTick, cfg().get('checkIntervalMinutes') * 60 * 1000);
+    const minutes = cfg().get('autoRefreshMinutes');
+    if (minutes > 0) refreshTimer = setInterval(() => { const cur = store.get(store.currentId); if (cur) refreshOne(cur); refreshAll(true); }, minutes * 60 * 1000);
   };
   schedule();
   context.subscriptions.push(
-    { dispose: () => clearInterval(timer) },
+    { dispose: () => { clearInterval(timer); clearInterval(refreshTimer); } },
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('devinSwitch.checkIntervalMinutes')) schedule();
+      if (e.affectsConfiguration('devinSwitch.checkIntervalMinutes') || e.affectsConfiguration('devinSwitch.autoRefreshMinutes')) schedule();
       if (e.affectsConfiguration('devinSwitch')) render();
     }),
   );

@@ -39,7 +39,7 @@ function describeStatus(kind, status, body) {
 }
 
 function networkReason(e) {
-  if (e.name === 'TimeoutError' || e.name === 'AbortError') return '请求超时(30 秒无响应)';
+  if (e.name === 'TimeoutError' || e.name === 'AbortError') return '请求超时(15 秒无响应)';
   const code = e.cause?.code || e.code;
   return NETWORK_REASONS[code] || code || e.message;
 }
@@ -59,10 +59,10 @@ const isTransient = e => kindOf(e) !== 'client';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** Run `fn`, retrying transient failures on the schedule of their kind. */
-async function retry(fn, { onRetry = () => {}, wait = sleep } = {}) {
+async function retry(fn, { onRetry = () => {}, wait = sleep, limit = Infinity } = {}) {
   for (let attempt = 0; ; attempt++) {
     try { return await fn(); } catch (e) {
-      const delays = KINDS[kindOf(e)].delays;
+      const delays = KINDS[kindOf(e)].delays.slice(0, limit);
       if (attempt >= delays.length) throw e;
       const seconds = Math.min(e.retryAfter || delays[attempt], 120);
       onRetry(`${e.message},${seconds} 秒后重试(${attempt + 1}/${delays.length})`);

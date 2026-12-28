@@ -15,9 +15,24 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.ghost{background:transparent;padding:3px 6px}
 .btn.ghost:hover{background:var(--vscode-toolbar-hoverBackground)}
 .sp{flex:1}
-.auto{display:flex;align-items:center;gap:6px;margin:10px 0;padding:8px 10px;border-radius:6px;background:var(--vscode-editor-background);border:1px solid var(--vscode-widget-border,#3333)}
-.auto label{display:flex;align-items:center;gap:6px;cursor:pointer;flex:1}
-.auto input[type=number]{width:44px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border,#3333);border-radius:3px;padding:2px 4px}
+.plan-free{background:#8b949e33;color:var(--vscode-descriptionForeground)}
+.plan-pro{background:#388bfd33;color:#58a6ff}
+.plan-max{background:linear-gradient(90deg,#d29922,#f0883e);color:#1b1100;font-weight:600}
+.plan-trial{background:#3fb95033;color:#3fb950}
+.spin{display:inline-block;width:10px;height:10px;border:2px solid #8886;border-top-color:var(--vscode-button-background);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-1px;margin-right:4px;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.page-h{display:flex;align-items:center;gap:6px;padding:10px 0 6px;font-weight:600;font-size:13px}
+.group{margin:10px 0 4px;font-size:11px;font-weight:600;color:var(--vscode-descriptionForeground)}
+.srow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;background:var(--vscode-editor-background);border:1px solid var(--vscode-widget-border,#3333);margin:4px 0}
+.stext{flex:1;min-width:0}.stext .sub{margin:1px 0 0}
+.stitle{font-size:12px}
+.num{width:52px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border,#3333);border-radius:3px;padding:2px 4px}
+.switch{position:relative;width:30px;height:16px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.slider{position:absolute;inset:0;border-radius:8px;background:#8886;cursor:pointer;transition:.15s}
+.slider:before{content:'';position:absolute;width:12px;height:12px;left:2px;top:2px;border-radius:50%;background:#fff;transition:.15s}
+.switch input:checked+.slider{background:var(--vscode-button-background)}
+.switch input:checked+.slider:before{transform:translateX(14px)}
 .card{margin:8px 0;padding:10px;border-radius:6px;background:var(--vscode-editor-background);border:1px solid var(--vscode-widget-border,#3333)}
 .card.cur{border-color:var(--vscode-focusBorder)}
 .head{display:flex;align-items:center;gap:6px}
@@ -60,7 +75,8 @@ const vscode = acquireVsCodeApi();
 const $ = (s, el = document) => el.querySelector(s);
 const send = (type, extra) => vscode.postMessage({ type, ...extra });
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-let st = { accounts: [], currentId: '', auto: true, threshold: 5, busy: false, viewMode: 'detailed' };
+let st = { accounts: [], currentId: '', settings: {}, refreshing: [], busy: false, viewMode: 'detailed' };
+let page = 'accounts';
 
 const color = p => (p > 30 ? 'var(--ok)' : p > 10 ? 'var(--warn)' : 'var(--bad)');
 const pad = n => String(n).padStart(2, '0');
@@ -102,6 +118,19 @@ function shortUntil(unix) {
   const h = Math.floor(s / 3600);
   return h >= 24 ? Math.floor(h / 24) + '天' + (h % 24) + '时' : h + '时' + Math.floor((s % 3600) / 60) + '分';
 }
+function planTag(plan) {
+  const p = plan.toLowerCase(), k = p.includes('max') ? 'max' : p.includes('pro') ? 'pro' : p.includes('trial') ? 'trial' : 'free';
+  return el('span', 'tag plan-' + k, plan);
+}
+function actions(a, switchText) {
+  const cur = a.id === st.currentId, spinning = st.refreshing.includes(a.id);
+  const acts = el('div', 'acts');
+  const sw = el('button', 'btn primary', cur ? '重新登录' : switchText); sw.onclick = () => send('switch', { id: a.id }); sw.disabled = st.busy;
+  const rf = el('button', 'btn', spinning ? '刷新中…' : '刷新'); rf.onclick = () => send('refresh', { id: a.id }); rf.disabled = spinning;
+  const rm = el('button', 'btn ghost', '删除'); rm.onclick = () => send('remove', { id: a.id }); rm.disabled = st.busy;
+  acts.append(sw, rf, el('span', 'sp'), rm);
+  return acts;
+}
 function miniCard(a) {
   const cur = a.id === st.currentId;
   const c = el('div', 'card mini' + (cur ? ' cur' : ''));
@@ -110,19 +139,14 @@ function miniCard(a) {
   else { rings.append(ring('日', a.daily), ring('周', a.weekly)); if (a.error) rings.style.opacity = '.45'; }
   const body = el('div', 'body'), h = el('div', 'head');
   h.append(el('div', 'mail', a.email || a.label));
-  if (a.plan) h.append(el('span', 'tag plan', a.plan));
+  if (st.refreshing.includes(a.id)) h.prepend(el('span', 'spin'));
+  if (a.plan) h.append(planTag(a.plan));
   if (cur) h.append(el('span', 'tag now', '使用中'));
   body.append(h);
   const info = a.error ? '刷新失败:' + a.error : ['日 ' + shortUntil(a.dailyResetAt) + '后重置', '周 ' + shortUntil(a.weeklyResetAt) + '后重置', a.planEnd ? '到期 ' + date(Date.parse(a.planEnd)).slice(0, 10) : ''].filter(x => x.trim().length > 2).join(' · ');
   const sub = el('div', a.error ? 'err' : 'sub', info); sub.style.margin = '2px 0';
   body.append(sub);
-  const acts = el('div', 'acts');
-  const sw = el('button', 'btn primary', cur ? '重新登录' : '切换'); sw.onclick = () => send('switch', { id: a.id });
-  const rf = el('button', 'btn', '刷新'); rf.onclick = () => send('refresh', { id: a.id });
-  const rm = el('button', 'btn ghost', '删除'); rm.onclick = () => send('remove', { id: a.id });
-  acts.append(sw, rf, el('span', 'sp'), rm);
-  for (const b of acts.querySelectorAll('button')) b.disabled = st.busy;
-  body.append(acts);
+  body.append(actions(a, '切换'));
   c.title = [a.email || a.label, '检查于 ' + (a.checkedAt ? date(a.checkedAt) : '从未'), a.planEnd ? expiry(a) : ''].filter(Boolean).join(String.fromCharCode(10));
   c.append(rings, body);
   return c;
@@ -131,8 +155,9 @@ function card(a) {
   if (st.viewMode === 'compact') return miniCard(a);
   const c = el('div', 'card' + (a.id === st.currentId ? ' cur' : ''));
   const h = el('div', 'head');
+  if (st.refreshing.includes(a.id)) h.append(el('span', 'spin'));
   h.append(el('div', 'mail', a.email || a.label));
-  if (a.plan) h.append(el('span', 'tag plan', a.plan));
+  if (a.plan) h.append(planTag(a.plan));
   if (a.id === st.currentId) h.append(el('span', 'tag now', '使用中'));
   c.append(h);
   const bits = [a.name && a.name !== a.email ? a.name : '', a.checkedAt ? '检查于 ' + date(a.checkedAt) : '从未检查'].filter(Boolean);
@@ -143,43 +168,68 @@ function card(a) {
     c.append(quota('周额度', a.weekly, a.weeklyResetAt));
     const e = expiry(a); if (e) c.append(el('div', 'sub', e));
   }
-  const acts = el('div', 'acts');
-  const sw = el('button', 'btn primary', a.id === st.currentId ? '重新登录' : '切换到此账号');
-  sw.onclick = () => send('switch', { id: a.id });
-  const rf = el('button', 'btn', '刷新'); rf.onclick = () => send('refresh', { id: a.id });
-  const rm = el('button', 'btn ghost', '删除'); rm.onclick = () => send('remove', { id: a.id });
-  acts.append(sw, rf, el('span', 'sp'), rm);
-  for (const b of acts.querySelectorAll('button')) b.disabled = st.busy;
-  c.append(acts);
+  c.append(actions(a, '切换到此账号'));
   return c;
 }
-function render() {
-  const root = $('#root'); root.replaceChildren();
+function row(title, desc, control) {
+  const r = el('div', 'srow'), t = el('div', 'stext');
+  t.append(el('div', 'stitle', title)); if (desc) t.append(el('div', 'sub', desc));
+  r.append(t, control);
+  return r;
+}
+function toggle(key) {
+  const l = el('label', 'switch'), i = el('input'); i.type = 'checkbox'; i.checked = !!st.settings[key];
+  i.onchange = () => send('setConfig', { key, value: i.checked });
+  l.append(i, el('span', 'slider'));
+  return l;
+}
+function numberBox(key, min, max) {
+  const i = el('input', 'num'); i.type = 'number'; i.min = min; i.max = max; i.value = st.settings[key];
+  i.onchange = () => send('setConfig', { key, value: Number(i.value) });
+  return i;
+}
+function linkBtn(text, type) { const b = el('button', 'btn', text); b.onclick = () => send(type); return b; }
+function settingsPage(root) {
+  const h = el('div', 'page-h'), back = el('button', 'btn ghost', '← 返回'); back.onclick = () => { page = 'accounts'; render(); };
+  h.append(back, el('span', '', '设置'));
+  root.append(h);
+  root.append(el('div', 'group', '额度刷新'));
+  root.append(row('后台自动刷新(分钟)', '定时更新所有账号额度,0 为关闭。每个账号同一时间只查一次,单次最多等 60 秒', numberBox('autoRefreshMinutes', 0, 1440)));
+  root.append(el('div', 'group', '自动切号'));
+  root.append(row('额度不足时自动切号', '只在成功查到额度、低于阈值且连续 2 次确认后才切换;查询失败绝不切号;切换后冷却 5 分钟', toggle('autoSwitch')));
+  root.append(row('切换阈值(%)', '日额度或周额度剩余 ≤ 此值视为不足', numberBox('thresholdPercent', 0, 100)));
+  root.append(row('检查间隔(分钟)', '自动切号的检查周期', numberBox('checkIntervalMinutes', 1, 1440)));
+  root.append(el('div', 'group', '更新'));
+  root.append(row('自动安装更新', '关闭后发现新版本会先询问', toggle('autoUpdate')));
+  root.append(row('检查更新', '当前版本 v' + (st.version || ''), linkBtn('立即检查', 'checkUpdate')));
+  root.append(el('div', 'group', '数据与诊断'));
+  root.append(row('导出账号', '导出文件包含明文凭据', linkBtn('导出', 'export')));
+  root.append(row('运行日志', '查看刷新与切号记录', linkBtn('打开', 'showLog')));
+}
+function accountsPage(root) {
   const bar = el('div', 'bar');
   const add = el('button', 'btn primary', '导入'); add.onclick = () => $('#dlg').showModal();
   const file = el('button', 'btn', '文件导入'); file.onclick = () => send('importFile');
   const best = el('button', 'btn', '切换最优'); best.onclick = () => send('switchBest');
-  const all = el('button', 'btn ghost', '刷新'); all.onclick = () => send('refreshAll');
-  const more = el('button', 'btn ghost', '导出'); more.onclick = () => send('export');
+  best.title = '切换到「日/周额度中较低者」剩余最多的账号(额度相同时优先 Max、Pro);不会选中查询失败或额度不足的账号';
+  const running = !!st.progress;
+  const all = el('button', 'btn ghost', running ? '刷新中 ' + st.progress.done + '/' + st.progress.total : '刷新'); all.onclick = () => send('refreshAll'); all.disabled = running;
   const view = el('button', 'btn ghost', st.viewMode === 'compact' ? '详细' : '简约'); view.onclick = () => send('setView', { value: st.viewMode === 'compact' ? 'detailed' : 'compact' });
-  bar.append(add, file, best, el('span', 'sp'), all, view, more);
-  for (const b of [best, all]) b.disabled = st.busy || !st.accounts.length;
+  const gear = el('button', 'btn ghost', '设置'); gear.onclick = () => { page = 'settings'; render(); };
+  bar.append(add, file, best, el('span', 'sp'), all, view, gear);
+  best.disabled = st.busy || !st.accounts.length;
   root.append(bar);
-  const auto = el('div', 'auto');
-  const lab = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = st.auto; cb.onchange = () => send('setAuto', { value: cb.checked });
-  lab.append(cb, el('span', '', '额度低于或等于'));
-  const num = el('input'); num.type = 'number'; num.min = 0; num.max = 100; num.value = st.threshold;
-  num.onchange = () => send('setThreshold', { value: Number(num.value) });
-  auto.append(lab, num, el('span', '', '% 时自动切号'));
-  root.append(auto);
   if (st.busy) root.append(el('div', 'sub', st.busy === true ? '处理中…' : st.busy));
   if (!st.accounts.length) root.append(el('div', 'empty', '还没有账号。点击“导入账号”,粘贴 auth1 令牌、邮箱----密码,或 JSON。'));
   for (const a of st.accounts) root.append(card(a));
   const foot = el('div', 'sub'); foot.style.textAlign = 'center'; foot.style.marginTop = '12px';
-  const upd = el('a', '', '检查更新'); upd.href = '#'; upd.onclick = e => { e.preventDefault(); send('checkUpdate'); };
-  const lg = el('a', '', '日志'); lg.href = '#'; lg.onclick = e => { e.preventDefault(); send('showLog'); };
-  foot.append('v' + (st.version || '') + ' · ', upd, ' · ', lg);
+  foot.append('v' + (st.version || '') + ' · 自动切号:' + (st.settings.autoSwitch ? '开' : '关'));
   root.append(foot);
+}
+function render() {
+  if (page === 'settings' && document.activeElement && document.activeElement.type === 'number') return;
+  const root = $('#root'); root.replaceChildren();
+  (page === 'settings' ? settingsPage : accountsPage)(root);
 }
 $('#cancel').onclick = () => $('#dlg').close();
 $('#ok').onclick = () => { const t = $('#txt').value; if (t.trim()) send('import', { text: t }); $('#txt').value = ''; $('#dlg').close(); };
@@ -192,7 +242,7 @@ class AccountsPanel {
   constructor(handlers) {
     this.handlers = handlers;
     this.view = undefined;
-    this.state = { accounts: [], currentId: '', auto: true, threshold: 5, busy: false, viewMode: 'detailed' };
+    this.state = { accounts: [], currentId: '', settings: {}, refreshing: [], busy: false, viewMode: 'detailed' };
   }
 
   resolveWebviewView(view) {

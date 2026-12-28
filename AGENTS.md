@@ -21,6 +21,7 @@ Devin / Windsurf 多账号管理与自动切号扩展(VS Code 扩展,纯 JavaScr
 7. 清理旧的本地 `.vsix`(`*.vsix` 已在 `.gitignore`,不入库)
 
 自动更新读的是 GitHub `releases/latest`:
+- 版本检测走 `github.com/<repo>/releases/latest` 的重定向(`src/github.js`),不用 REST API:API 对同一 IP 每小时只给 60 次,超了就 HTTP 403
 - 刚发布后 1~2 分钟内接口可能还返回上一个版本(缓存),不是 bug,稍后再检查
 - 已安装的扩展启动后 15 秒检查一次,之后每 6 小时一次;面板底部有"检查更新"
 - `devinSwitch.updateSource` 留空时使用 `package.json` 的 `repository` 地址,不要依赖设置项默认值(不重启不会刷新)
@@ -36,7 +37,7 @@ Devin / Windsurf 多账号管理与自动切号扩展(VS Code 扩展,纯 JavaScr
 | `src/switcher.js` | 切号:换出 `ott$` 令牌,调用 IDE 自带认证扩展 |
 | `src/store.js` | 账号元数据存 `globalState`,凭据存 `SecretStorage`;含 v1→v2 迁移 |
 | `src/importer.js` | 解析导入文本/JSON |
-| `src/updater.js` / `src/version.js` | 自动更新(本地文件夹 / GitHub `owner/repo` / 清单网址) |
+| `src/updater.js` / `src/github.js` / `src/version.js` | 自动更新(本地文件夹 / GitHub `owner/repo` / 清单网址) |
 | `src/log.js` | 输出通道 "Devin Switch" |
 | `src/proto.js` | 最小 protobuf 字符串字段编解码 |
 

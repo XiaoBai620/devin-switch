@@ -85,7 +85,7 @@ test('errors are classified and only non-client kinds retry', async () => {
   assert.ok(!isTransient(new ApiError('邮箱或密码错误', 403)));
   assert.ok(!isTransient(new Error('parse failure')));
   assert.strictEqual(networkReason({ cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }), '连接超时');
-  assert.strictEqual(networkReason({ name: 'TimeoutError' }), '请求超时(30 秒无响应)');
+  assert.strictEqual(networkReason({ name: 'TimeoutError' }), '请求超时(15 秒无响应)');
 
   const waits = []; let calls = 0;
   const result = await retry(async () => { if (++calls < 4) throw new ApiError('x', 0, 'network'); return 'ok'; }, { wait: ms => waits.push(ms) });

@@ -16,11 +16,11 @@ async function ensureAuth1(store, account, cred) {
 }
 
 /** Resolve stored credentials to an authenticated backend context. */
-async function sessionContext(store, account) {
+async function sessionContext(store, account, limit) {
   const cred = await store.credentials(account.id);
   if (!cred) throw new Error('没有保存的凭据');
   await ensureAuth1(store, account, cred);
-  if (cred.auth1) return api.postAuth(cred.auth1);
+  if (cred.auth1) return api.postAuth(cred.auth1, limit);
   if (cred.session) return { sessionToken: cred.session };
   throw new Error('账号没有可用的凭据');
 }
@@ -45,9 +45,23 @@ async function switchTo(store, account) {
   return result.session;
 }
 
+const SESSION_TTL = 20 * 60 * 1000;
+const sessions = new Map();
+
+/** Quota lookups reuse the backend session for a while (one request instead of two) and retry once with a fresh one if it was rejected. */
 async function fetchQuota(store, account) {
-  const ctx = await sessionContext(store, account);
-  return api.getUserStatus(ctx.sessionToken, vscode.version);
+  const run = async fresh => {
+    let hit = sessions.get(account.id);
+    if (fresh || !hit || Date.now() - hit.at > SESSION_TTL) {
+      hit = { ctx: await sessionContext(store, account, 1), at: Date.now() };
+      sessions.set(account.id, hit);
+    }
+    return api.getUserStatus(hit.ctx.sessionToken, vscode.version, 1);
+  };
+  try { return await run(false); } catch (e) {
+    if (e.kind !== 'auth') throw e;
+    return run(true);
+  }
 }
 
 module.exports = { switchTo, fetchQuota };

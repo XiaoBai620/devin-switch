@@ -2,7 +2,7 @@
   "name": "devin-switch",
   "displayName": "Devin Switch",
   "description": "Devin/Windsurf 多账号管理与自动切号(基于 auth1 令牌)",
-  "version": "0.3.7",
+  "version": "0.4.1",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -90,7 +90,7 @@
       "properties": {
         "devinSwitch.autoSwitch": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "额度不足时自动切换账号"
         },
         "devinSwitch.thresholdPercent": {
@@ -105,6 +105,12 @@
           "default": 3,
           "minimum": 1,
           "description": "检查当前账号额度的间隔(分钟)"
+        },
+        "devinSwitch.autoRefreshMinutes": {
+          "type": "number",
+          "default": 5,
+          "minimum": 0,
+          "description": "后台自动刷新额度的间隔(分钟),0 表示不自动刷新"
         },
         "devinSwitch.updateSource": {
           "type": "string",
