@@ -3,18 +3,22 @@
 Devin / Windsurf 多账号管理与自动切号扩展(VS Code 扩展,纯 JavaScript,无运行时依赖)。
 仓库:https://github.com/XiaoBai620/devin-switch (公开,默认分支 `master`)
 
-## 查历史与工作目录(不要问用户要)
+## 工作方式:用户习惯"下载 ZIP → 改 → 发布"(不要改变这个习惯,不要问用户要历史)
 
-- 唯一的开发目录是带 `.git` 的克隆:`C:\Users\XOS\Desktop\devin-switch-release`。改代码、提交、发布都在这里做。
-- 当前目录没有 `.git`(例如 GitHub 下载的 ZIP 解压出来的 `devin-switch-master`)时,先 `git rev-parse --show-toplevel` 确认,
-  然后改用上面的克隆;克隆不存在就 `git clone https://github.com/XiaoBai620/devin-switch.git` 到桌面,不要让用户去找。
-- 查"以前改了什么 / 为什么这样改",自己执行,不要问用户:
-  - 全部历史:`git log --format="%h %ad | %s" --date=short`
-  - 某次改动:`git show <提交>`;某文件的历史:`git log -p -- src/<file>.js`
-  - 某行是谁何时为何改的:`git blame src/<file>.js`;按内容找:`git log -S"关键字" --oneline`
-  - 已发布版本:`git tag`、`gh release list`;对比两个版本:`git diff v0.3.7 v0.4.1 --stat`
-- 改动前先 `git pull --ff-only`,确保克隆是最新的;提交信息写依据(改了什么、为什么),以后靠它回溯。
-- 不再另建"备份文件夹",git 历史就是备份。
+用户会删掉本地源码,每次从 GitHub 主页 Code → Download ZIP 下载 `master` 解压后在里面让 AI 改动,默认这份 ZIP 就是最新版。
+ZIP 里没有 `.git`,所以 AI 自己负责版本管理:
+
+1. **开始前**:`git rev-parse --show-toplevel` 判断当前目录有没有 `.git`。没有就是 ZIP 目录,在这里直接改代码、跑 `npm test`。
+2. **查历史 / 查以前为什么这样改**:AI 自己去克隆里查,不要问用户。克隆固定在 `C:\Users\XOS\Desktop\devin-switch-release`,
+   不存在就 `git clone https://github.com/XiaoBai620/devin-switch.git` 到那里,存在就 `git pull --ff-only`。常用命令(加 `-C` 指向克隆):
+   - 全部历史:`git log --format="%h %ad | %s" --date=short`
+   - 某次改动 `git show <提交>`;某文件历史 `git log -p -- src/<file>.js`;某行来历 `git blame`;按内容找 `git log -S"关键字" --oneline`
+   - 版本:`git tag`、`gh release list`;对比 `git diff v0.3.7 v0.4.1 --stat`
+3. **改完要发布时**:在 ZIP 目录运行 `python scripts/sync_to_clone.py`,把改动同步进克隆(自动 clone / pull;克隆有未提交改动,
+   或 ZIP 的版本号低于克隆时会中止并提示"ZIP 不是最新,请重新下载")。然后在克隆里 `git status` / `git diff` 检查,
+   确认只有本次要改的文件,再按下面的"发布流程"提交、推送、发 Release。
+4. **发布后**:告诉用户"ZIP 目录已过期,可以删除,下次重新下载 ZIP"。
+5. 提交信息写依据(改了什么、为什么),以后靠它回溯。不建"备份文件夹",git 历史就是备份。
 
 ## 常用命令
 

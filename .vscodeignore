@@ -2,3 +2,4 @@ _ref/**
 test/**
 .gitignore
 AGENTS.md
+scripts/**
