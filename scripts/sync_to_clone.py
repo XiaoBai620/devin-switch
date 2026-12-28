@@ -46,7 +46,8 @@ def main():
         shutil.copy2(src / rel, dst)
     for rel in files(clone) - files(src):
         (clone / rel).unlink()
-    print(git(clone, '-c', 'core.safecrlf=false', 'status', '--short') or '没有差异')
+    git(clone, 'add', '-A')
+    print(git(clone, 'diff', '--cached', '--stat', '--ignore-space-at-eol') or '没有差异')
 
 
 main()
