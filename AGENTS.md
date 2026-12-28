@@ -3,6 +3,19 @@
 Devin / Windsurf 多账号管理与自动切号扩展(VS Code 扩展,纯 JavaScript,无运行时依赖)。
 仓库:https://github.com/XiaoBai620/devin-switch (公开,默认分支 `master`)
 
+## 查历史与工作目录(不要问用户要)
+
+- 唯一的开发目录是带 `.git` 的克隆:`C:\Users\XOS\Desktop\devin-switch-release`。改代码、提交、发布都在这里做。
+- 当前目录没有 `.git`(例如 GitHub 下载的 ZIP 解压出来的 `devin-switch-master`)时,先 `git rev-parse --show-toplevel` 确认,
+  然后改用上面的克隆;克隆不存在就 `git clone https://github.com/XiaoBai620/devin-switch.git` 到桌面,不要让用户去找。
+- 查"以前改了什么 / 为什么这样改",自己执行,不要问用户:
+  - 全部历史:`git log --format="%h %ad | %s" --date=short`
+  - 某次改动:`git show <提交>`;某文件的历史:`git log -p -- src/<file>.js`
+  - 某行是谁何时为何改的:`git blame src/<file>.js`;按内容找:`git log -S"关键字" --oneline`
+  - 已发布版本:`git tag`、`gh release list`;对比两个版本:`git diff v0.3.7 v0.4.1 --stat`
+- 改动前先 `git pull --ff-only`,确保克隆是最新的;提交信息写依据(改了什么、为什么),以后靠它回溯。
+- 不再另建"备份文件夹",git 历史就是备份。
+
 ## 常用命令
 
 - 测试:`npm test`(等同 `node --test test/*.test.js`;Node 24 下必须用 glob,不能写 `test/`)
