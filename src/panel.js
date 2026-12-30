@@ -6,7 +6,14 @@ const CSS = `
 *{box-sizing:border-box}
 body{padding:0 10px 16px;font:12px/1.45 var(--vscode-font-family);color:var(--vscode-foreground)}
 button{font:inherit;color:inherit;cursor:pointer}
-.bar{position:sticky;top:0;z-index:2;background:var(--vscode-sideBar-background);padding:10px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--vscode-widget-border,#3333)}
+.top{position:sticky;top:0;z-index:2;background:var(--vscode-sideBar-background);border-bottom:1px solid var(--vscode-widget-border,#3333)}
+.bar{padding:10px 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.filt{display:flex;gap:4px;align-items:center;padding:0 0 8px}
+.chips{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+.chip{border:1px solid var(--vscode-widget-border,#3335);background:transparent;border-radius:10px;padding:0 8px;font-size:11px;line-height:18px;color:var(--vscode-descriptionForeground)}
+.chip:hover{background:var(--vscode-toolbar-hoverBackground)}
+.chip.on{background:var(--vscode-button-background);border-color:transparent;color:var(--vscode-button-foreground)}
+.filt select{font:inherit;font-size:11px;background:var(--vscode-dropdown-background);color:var(--vscode-dropdown-foreground);border:1px solid var(--vscode-dropdown-border,#3335);border-radius:4px;padding:1px 2px}
 .btn{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);border:0;border-radius:4px;padding:4px 9px}
 .btn:hover{background:var(--vscode-button-secondaryHoverBackground)}
 .btn.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
@@ -48,7 +55,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fill{height:100%;border-radius:3px}
 .err{color:var(--bad);font-size:11px;margin:6px 0;word-break:break-word}
 .acts{display:flex;gap:4px;margin-top:8px}
-.card.mini{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:5px 8px;margin:5px 0}
+.card.mini{display:grid;grid-template-columns:minmax(0,max-content) auto 1fr;gap:4px 10px;align-items:center;padding:5px 8px;margin:5px 0}
 .rings{display:flex;gap:4px}
 .ring{position:relative;width:34px;height:34px;text-align:center}
 .ring svg{display:block;width:34px;height:34px;transform:rotate(-90deg)}
@@ -57,7 +64,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ring b{position:absolute;left:0;right:0;top:10px;font-size:10px;font-weight:600}
 .mini .body{min-width:0}
 .mini .mail{font-size:12px}
-.mini .acts{margin-top:4px}
 .mini .btn{padding:2px 7px;font-size:11px}
 .mini .tag.now{padding:1px 5px}
 .ib{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;height:24px;padding:0 5px;border:0;border-radius:4px;background:transparent}
@@ -68,9 +74,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ib.primary:hover{background:var(--vscode-button-hoverBackground)}
 .ib.danger:hover{color:var(--bad)}
 .ib.spinning svg{animation:sp .8s linear infinite}
-.mini .line{display:flex;align-items:center;gap:4px;margin-top:1px}
-.mini .line .sub{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mini .line .acts{margin:0;gap:4px;flex:none}
+.mini .sub{margin:1px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .acts{margin:0;gap:4px;justify-self:end}
 .mini .ib{min-width:26px;height:22px;border-radius:5px}
 .mini .ib.danger{margin-left:4px;opacity:.7}
 .mini .ib.danger:hover{opacity:1}
@@ -154,9 +159,38 @@ function shortUntil(unix) {
   const h = Math.floor(s / 3600);
   return h >= 24 ? Math.floor(h / 24) + '天' + (h % 24) + '时' : h + '时' + Math.floor((s % 3600) / 60) + '分';
 }
-function planTag(plan) {
-  const p = plan.toLowerCase(), k = p.includes('max') ? 'max' : p.includes('pro') ? 'pro' : p.includes('trial') ? 'trial' : 'free';
-  return el('span', 'tag plan-' + k, plan);
+const PLANS = { max: 'Max', pro: 'Pro', trial: 'Trial', free: 'Free' };
+const planKey = a => { const p = (a.plan || '').toLowerCase(); return p.includes('max') ? 'max' : p.includes('pro') ? 'pro' : p.includes('trial') ? 'trial' : 'free'; };
+function planTag(plan) { return el('span', 'tag plan-' + planKey({ plan }), plan); }
+const ui = { plan: 'all', sort: 'import', ...(vscode.getState() || {}) };
+const setUi = patch => { Object.assign(ui, patch); vscode.setState(ui); render(); };
+const low = a => Math.min(a.daily ?? -1, a.weekly ?? -1);
+const SORTS = {
+  import: ['导入顺序', null],
+  remain: ['剩余额度 多→少', (a, b) => low(b) - low(a)],
+  daily: ['日额度 多→少', (a, b) => (b.daily ?? -1) - (a.daily ?? -1)],
+  weekly: ['周额度 多→少', (a, b) => (b.weekly ?? -1) - (a.weekly ?? -1)],
+  expiry: ['到期时间 近→远', (a, b) => (a.planEnd ? Date.parse(a.planEnd) : Infinity) - (b.planEnd ? Date.parse(b.planEnd) : Infinity)],
+  plan: ['套餐 Max→Free', (a, b) => Object.keys(PLANS).indexOf(planKey(a)) - Object.keys(PLANS).indexOf(planKey(b)) || low(b) - low(a)],
+  email: ['邮箱 A→Z', (a, b) => (a.email || a.label).localeCompare(b.email || b.label)]
+};
+function filterBar() {
+  const f = el('div', 'filt'), chips = el('div', 'chips');
+  const count = {}; for (const a of st.accounts) count[planKey(a)] = (count[planKey(a)] || 0) + 1;
+  if (ui.plan !== 'all' && !count[ui.plan]) ui.plan = 'all';
+  const chip = (key, text) => { const b = el('button', 'chip' + (ui.plan === key ? ' on' : ''), text); b.onclick = () => setUi({ plan: key }); chips.append(b); };
+  chip('all', '全部 ' + st.accounts.length);
+  for (const k in PLANS) if (count[k]) chip(k, PLANS[k] + ' ' + count[k]);
+  const sel = el('select'); sel.title = '排序方式';
+  for (const k in SORTS) { const o = el('option', '', SORTS[k][0]); o.value = k; o.selected = ui.sort === k; sel.append(o); }
+  sel.onchange = () => setUi({ sort: sel.value });
+  f.append(chips, sel);
+  return f;
+}
+function visibleAccounts() {
+  const list = st.accounts.filter(a => ui.plan === 'all' || planKey(a) === ui.plan);
+  const cmp = SORTS[ui.sort] && SORTS[ui.sort][1];
+  return cmp ? list.sort(cmp) : list;
 }
 function actions(a, switchText) {
   const cur = a.id === st.currentId, spinning = st.refreshing.includes(a.id);
@@ -188,12 +222,11 @@ function miniCard(a) {
   if (cur) h.append(el('span', 'tag now', '使用中'));
   body.append(h);
   const info = a.error ? '刷新失败:' + a.error : [a.dailyResetAt ? '日' + shortUntil(a.dailyResetAt) : '', a.weeklyResetAt ? '周' + shortUntil(a.weeklyResetAt) : '', a.planEnd ? '至' + date(Date.parse(a.planEnd)).slice(2, 10) : ''].filter(Boolean).join(' · ');
-  const line = el('div', 'line'), sub = el('div', a.error ? 'err' : 'sub', info);
-  if (a.error) sub.style.margin = '0';
-  line.append(sub, actions(a, '切换'));
-  body.append(line);
+  const sub = el('div', a.error ? 'err' : 'sub', info);
+  if (a.error) sub.style.margin = '1px 0 0';
+  body.append(sub);
   c.title = [a.email || a.label, '检查于 ' + (a.checkedAt ? date(a.checkedAt) : '从未'), a.planEnd ? expiry(a) : ''].filter(Boolean).join(String.fromCharCode(10));
-  c.append(body, rings);
+  c.append(body, rings, actions(a, '切换'));
   return c;
 }
 function card(a) {
@@ -265,10 +298,15 @@ function accountsPage(root) {
   const ver = el('span', 'ver', 'v' + (st.version || '')); ver.title = '自动切号:' + (st.settings.autoSwitch ? '开' : '关');
   bar.append(add, file, best, el('span', 'sp'), ver, all, view, gear);
   best.disabled = st.busy || !st.accounts.length;
-  root.append(bar);
+  const top = el('div', 'top');
+  top.append(bar);
+  if (st.accounts.length > 1) top.append(filterBar());
+  root.append(top);
   if (st.busy) root.append(el('div', 'sub', st.busy === true ? '处理中…' : st.busy));
-  if (!st.accounts.length) root.append(el('div', 'empty', '还没有账号。点击“导入账号”,粘贴 auth1 令牌、邮箱----密码,或 JSON。'));
-  for (const a of st.accounts) root.append(card(a));
+  if (!st.accounts.length) root.append(el('div', 'empty', '还没有账号。点击左上角的 + 图标,粘贴 auth1 令牌、邮箱----密码,或 JSON。'));
+  const shown = visibleAccounts();
+  if (st.accounts.length && !shown.length) root.append(el('div', 'empty', '没有符合筛选条件的账号'));
+  for (const a of shown) root.append(card(a));
 }
 function render() {
   if (page === 'settings' && document.activeElement && document.activeElement.type === 'number') return;
