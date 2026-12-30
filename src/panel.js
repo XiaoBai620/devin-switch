@@ -48,19 +48,30 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fill{height:100%;border-radius:3px}
 .err{color:var(--bad);font-size:11px;margin:6px 0;word-break:break-word}
 .acts{display:flex;gap:4px;margin-top:8px}
-.card.mini{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:8px 10px}
-.rings{display:flex;gap:6px}
-.ring{position:relative;width:38px;text-align:center}
-.ring svg{display:block;width:38px;height:38px;transform:rotate(-90deg)}
+.card.mini{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;padding:5px 8px;margin:5px 0}
+.rings{display:flex;gap:4px}
+.ring{position:relative;width:34px;height:34px;text-align:center}
+.ring svg{display:block;width:34px;height:34px;transform:rotate(-90deg)}
 .ring .bg{fill:none;stroke:#8883;stroke-width:4}
 .ring .fg{fill:none;stroke-width:4;stroke-linecap:round}
-.ring b{position:absolute;left:0;right:0;top:11px;font-size:10px;font-weight:600}
-.ring i{display:block;font-style:normal;font-size:10px;color:var(--vscode-descriptionForeground);margin-top:1px}
+.ring b{position:absolute;left:0;right:0;top:10px;font-size:10px;font-weight:600}
 .mini .body{min-width:0}
 .mini .mail{font-size:12px}
 .mini .acts{margin-top:4px}
 .mini .btn{padding:2px 7px;font-size:11px}
 .mini .tag.now{padding:1px 5px}
+.ib{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;height:24px;padding:0 5px;border:0;border-radius:4px;background:transparent}
+.ib:hover{background:var(--vscode-toolbar-hoverBackground)}
+.ib:disabled{opacity:.4;cursor:default}
+.ib svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ib.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+.ib.primary:hover{background:var(--vscode-button-hoverBackground)}
+.ib.danger:hover{color:var(--bad)}
+.ib.spinning svg{animation:sp .8s linear infinite}
+.bar.tight{padding:6px 0;gap:2px}
+.mini .line{display:flex;align-items:center;gap:4px;margin-top:1px}
+.mini .line .sub{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini .line .acts{margin:0;gap:0;flex:none}
 .empty{text-align:center;color:var(--vscode-descriptionForeground);padding:28px 8px}
 dialog{width:calc(100% - 24px);max-width:420px;padding:12px;border-radius:6px;border:1px solid var(--vscode-focusBorder);background:var(--vscode-editor-background);color:var(--vscode-foreground)}
 dialog::backdrop{background:#0008}
@@ -78,6 +89,26 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 let st = { accounts: [], currentId: '', settings: {}, refreshing: [], busy: false, viewMode: 'detailed' };
 let page = 'accounts';
 
+const ICONS = {
+  switch: 'M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4',
+  relogin: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3',
+  refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+  plus: 'M12 5v14M5 12h14',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3-3 3 3',
+  zap: 'M13 2 3 14h9l-1 8 10-12h-9z',
+  detail: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  compact: 'M4 9h16M4 15h16',
+  gear: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'
+};
+function iconBtn(name, title, cls, onclick, label) {
+  const b = el('button', 'ib ' + (cls || '')); b.title = title; b.setAttribute('aria-label', title);
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', ICONS[name]); svg.append(p); b.append(svg);
+  if (label) b.append(label);
+  b.onclick = onclick;
+  return b;
+}
 const color = p => (p > 30 ? 'var(--ok)' : p > 10 ? 'var(--warn)' : 'var(--bad)');
 const pad = n => String(n).padStart(2, '0');
 const date = ms => { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
@@ -108,7 +139,7 @@ function ring(name, pct) {
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 38 38');
   const mk = (cls, extra) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', cls); c.setAttribute('cx', 19); c.setAttribute('cy', 19); c.setAttribute('r', R); for (const k in extra) c.setAttribute(k, extra[k]); return c; };
   svg.append(mk('bg', {}), mk('fg', { stroke: color(pct ?? 0), 'stroke-dasharray': C, 'stroke-dashoffset': C * (1 - (pct ?? 0) / 100) }));
-  box.append(svg, el('b', '', pct === undefined ? '?' : Math.round(pct)), el('i', '', name));
+  box.append(svg, el('b', '', pct === undefined ? '?' : Math.round(pct))); box.title = name + '额度';
   return box;
 }
 function shortUntil(unix) {
@@ -125,6 +156,14 @@ function planTag(plan) {
 function actions(a, switchText) {
   const cur = a.id === st.currentId, spinning = st.refreshing.includes(a.id);
   const acts = el('div', 'acts');
+  if (st.viewMode === 'compact') {
+    acts.append(
+      iconBtn(cur ? 'relogin' : 'switch', cur ? '重新登录' : switchText, 'primary', () => send('switch', { id: a.id })),
+      iconBtn('refresh', spinning ? '刷新中…' : '刷新', spinning ? 'spinning' : '', () => send('refresh', { id: a.id })),
+      iconBtn('trash', '删除', 'danger', () => send('remove', { id: a.id })));
+    acts.children[0].disabled = st.busy; acts.children[1].disabled = spinning; acts.children[2].disabled = st.busy;
+    return acts;
+  }
   const sw = el('button', 'btn primary', cur ? '重新登录' : switchText); sw.onclick = () => send('switch', { id: a.id }); sw.disabled = st.busy;
   const rf = el('button', 'btn', spinning ? '刷新中…' : '刷新'); rf.onclick = () => send('refresh', { id: a.id }); rf.disabled = spinning;
   const rm = el('button', 'btn ghost', '删除'); rm.onclick = () => send('remove', { id: a.id }); rm.disabled = st.busy;
@@ -143,10 +182,11 @@ function miniCard(a) {
   if (a.plan) h.append(planTag(a.plan));
   if (cur) h.append(el('span', 'tag now', '使用中'));
   body.append(h);
-  const info = a.error ? '刷新失败:' + a.error : ['日 ' + shortUntil(a.dailyResetAt) + '后重置', '周 ' + shortUntil(a.weeklyResetAt) + '后重置', a.planEnd ? '到期 ' + date(Date.parse(a.planEnd)).slice(0, 10) : ''].filter(x => x.trim().length > 2).join(' · ');
-  const sub = el('div', a.error ? 'err' : 'sub', info); sub.style.margin = '2px 0';
-  body.append(sub);
-  body.append(actions(a, '切换'));
+  const info = a.error ? '刷新失败:' + a.error : [a.dailyResetAt ? '日' + shortUntil(a.dailyResetAt) : '', a.weeklyResetAt ? '周' + shortUntil(a.weeklyResetAt) : '', a.planEnd ? '至' + date(Date.parse(a.planEnd)).slice(2, 10) : ''].filter(Boolean).join(' · ');
+  const line = el('div', 'line'), sub = el('div', a.error ? 'err' : 'sub', info);
+  if (a.error) sub.style.margin = '0';
+  line.append(sub, actions(a, '切换'));
+  body.append(line);
   c.title = [a.email || a.label, '检查于 ' + (a.checkedAt ? date(a.checkedAt) : '从未'), a.planEnd ? expiry(a) : ''].filter(Boolean).join(String.fromCharCode(10));
   c.append(rings, body);
   return c;
@@ -208,14 +248,16 @@ function settingsPage(root) {
 }
 function accountsPage(root) {
   const bar = el('div', 'bar');
-  const add = el('button', 'btn primary', '导入'); add.onclick = () => $('#dlg').showModal();
-  const file = el('button', 'btn', '文件导入'); file.onclick = () => send('importFile');
-  const best = el('button', 'btn', '切换最优'); best.onclick = () => send('switchBest');
-  best.title = '切换到「日/周额度中较低者」剩余最多的账号(额度相同时优先 Max、Pro);不会选中查询失败或额度不足的账号';
+  const compact = st.viewMode === 'compact';
+  if (compact) bar.classList.add('tight');
+  const add = iconBtn('plus', '导入账号', 'primary', () => $('#dlg').showModal());
+  const file = iconBtn('file', '文件导入', '', () => send('importFile'));
+  const best = iconBtn('zap', '切换最优:切到「日/周额度中较低者」剩余最多的账号(额度相同时优先 Max、Pro);不会选中查询失败或额度不足的账号', '', () => send('switchBest'));
   const running = !!st.progress;
-  const all = el('button', 'btn ghost', running ? '刷新中 ' + st.progress.done + '/' + st.progress.total : '刷新'); all.onclick = () => send('refreshAll'); all.disabled = running;
-  const view = el('button', 'btn ghost', st.viewMode === 'compact' ? '详细' : '简约'); view.onclick = () => send('setView', { value: st.viewMode === 'compact' ? 'detailed' : 'compact' });
-  const gear = el('button', 'btn ghost', '设置'); gear.onclick = () => { page = 'settings'; render(); };
+  const all = iconBtn('refresh', running ? '刷新中 ' + st.progress.done + '/' + st.progress.total : '刷新全部', running ? 'spinning' : '', () => send('refreshAll'), running ? st.progress.done + '/' + st.progress.total : '');
+  all.disabled = running;
+  const view = iconBtn(compact ? 'detail' : 'compact', compact ? '切换到详细视图' : '切换到简约视图', '', () => send('setView', { value: compact ? 'detailed' : 'compact' }));
+  const gear = iconBtn('gear', '设置', '', () => { page = 'settings'; render(); });
   bar.append(add, file, best, el('span', 'sp'), all, view, gear);
   best.disabled = st.busy || !st.accounts.length;
   root.append(bar);
