@@ -48,7 +48,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fill{height:100%;border-radius:3px}
 .err{color:var(--bad);font-size:11px;margin:6px 0;word-break:break-word}
 .acts{display:flex;gap:4px;margin-top:8px}
-.card.mini{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;padding:5px 8px;margin:5px 0}
+.card.mini{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;padding:5px 8px;margin:5px 0}
 .rings{display:flex;gap:4px}
 .ring{position:relative;width:34px;height:34px;text-align:center}
 .ring svg{display:block;width:34px;height:34px;transform:rotate(-90deg)}
@@ -68,10 +68,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ib.primary:hover{background:var(--vscode-button-hoverBackground)}
 .ib.danger:hover{color:var(--bad)}
 .ib.spinning svg{animation:sp .8s linear infinite}
-.bar.tight{padding:6px 0;gap:2px}
 .mini .line{display:flex;align-items:center;gap:4px;margin-top:1px}
 .mini .line .sub{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mini .line .acts{margin:0;gap:0;flex:none}
+.mini .line .acts{margin:0;gap:4px;flex:none}
+.mini .ib{min-width:26px;height:22px;border-radius:5px}
+.mini .ib.danger{margin-left:4px;opacity:.7}
+.mini .ib.danger:hover{opacity:1}
+.ib.view svg{fill:currentColor;stroke:none}
+.ib.view.on{color:#388bfd}
+.ib.view.off{color:#fff}
+.ver{font-size:10px;color:var(--vscode-descriptionForeground);white-space:nowrap}
 .empty{text-align:center;color:var(--vscode-descriptionForeground);padding:28px 8px}
 dialog{width:calc(100% - 24px);max-width:420px;padding:12px;border-radius:6px;border:1px solid var(--vscode-focusBorder);background:var(--vscode-editor-background);color:var(--vscode-foreground)}
 dialog::backdrop{background:#0008}
@@ -97,8 +103,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14',
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3-3 3 3',
   zap: 'M13 2 3 14h9l-1 8 10-12h-9z',
-  detail: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  compact: 'M4 9h16M4 15h16',
+  dot: 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z',
   gear: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'
 };
 function iconBtn(name, title, cls, onclick, label) {
@@ -188,7 +193,7 @@ function miniCard(a) {
   line.append(sub, actions(a, '切换'));
   body.append(line);
   c.title = [a.email || a.label, '检查于 ' + (a.checkedAt ? date(a.checkedAt) : '从未'), a.planEnd ? expiry(a) : ''].filter(Boolean).join(String.fromCharCode(10));
-  c.append(rings, body);
+  c.append(body, rings);
   return c;
 }
 function card(a) {
@@ -249,24 +254,21 @@ function settingsPage(root) {
 function accountsPage(root) {
   const bar = el('div', 'bar');
   const compact = st.viewMode === 'compact';
-  if (compact) bar.classList.add('tight');
   const add = iconBtn('plus', '导入账号', 'primary', () => $('#dlg').showModal());
   const file = iconBtn('file', '文件导入', '', () => send('importFile'));
   const best = iconBtn('zap', '切换最优:切到「日/周额度中较低者」剩余最多的账号(额度相同时优先 Max、Pro);不会选中查询失败或额度不足的账号', '', () => send('switchBest'));
   const running = !!st.progress;
   const all = iconBtn('refresh', running ? '刷新中 ' + st.progress.done + '/' + st.progress.total : '刷新全部', running ? 'spinning' : '', () => send('refreshAll'), running ? st.progress.done + '/' + st.progress.total : '');
   all.disabled = running;
-  const view = iconBtn(compact ? 'detail' : 'compact', compact ? '切换到详细视图' : '切换到简约视图', '', () => send('setView', { value: compact ? 'detailed' : 'compact' }));
+  const view = iconBtn('dot', compact ? '当前:简约视图(点击切换到详细)' : '当前:详细视图(点击切换到简约)', 'view ' + (compact ? 'on' : 'off'), () => send('setView', { value: compact ? 'detailed' : 'compact' }));
   const gear = iconBtn('gear', '设置', '', () => { page = 'settings'; render(); });
-  bar.append(add, file, best, el('span', 'sp'), all, view, gear);
+  const ver = el('span', 'ver', 'v' + (st.version || '')); ver.title = '自动切号:' + (st.settings.autoSwitch ? '开' : '关');
+  bar.append(add, file, best, el('span', 'sp'), ver, all, view, gear);
   best.disabled = st.busy || !st.accounts.length;
   root.append(bar);
   if (st.busy) root.append(el('div', 'sub', st.busy === true ? '处理中…' : st.busy));
   if (!st.accounts.length) root.append(el('div', 'empty', '还没有账号。点击“导入账号”,粘贴 auth1 令牌、邮箱----密码,或 JSON。'));
   for (const a of st.accounts) root.append(card(a));
-  const foot = el('div', 'sub'); foot.style.textAlign = 'center'; foot.style.marginTop = '12px';
-  foot.append('v' + (st.version || '') + ' · 自动切号:' + (st.settings.autoSwitch ? '开' : '关'));
-  root.append(foot);
 }
 function render() {
   if (page === 'settings' && document.activeElement && document.activeElement.type === 'number') return;
